@@ -1,5 +1,3 @@
-# Momo-challenge
-
 
 flowops-ai/
 │
