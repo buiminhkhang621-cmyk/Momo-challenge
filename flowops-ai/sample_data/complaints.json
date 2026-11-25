@@ -1,0 +1,98 @@
+[
+  {
+    "id": "SMP-C-01",
+    "source_type": "complaint",
+    "raw_text": "Khách hàng phản ánh lô PKG-104 có 10 sản phẩm bị lỗi đóng gói.",
+    "expected": {
+      "category": "PACKAGING_DEFECT",
+      "priority": "HIGH",
+      "batch_or_product": "PKG-104",
+      "quantity": 10,
+      "deadline": null,
+      "no_assignee": true
+    }
+  },
+  {
+    "id": "SMP-C-02",
+    "source_type": "complaint",
+    "raw_text": "Máy ép nhựa số 3 có mùi khét và quá nhiệt, công nhân phải dừng chuyền ngay.",
+    "expected": {
+      "category": "SAFETY_INCIDENT",
+      "priority": "CRITICAL",
+      "batch_or_product": null,
+      "quantity": null,
+      "no_assignee": true
+    }
+  },
+  {
+    "id": "SMP-C-03",
+    "source_type": "complaint",
+    "raw_text": "Đơn hàng DH-2210 giao trễ 3 ngày, khách yêu cầu phản hồi trước ngày 2026-12-01.",
+    "expected": {
+      "category": "DELIVERY_ISSUE",
+      "batch_or_product": "DH-2210",
+      "quantity": null,
+      "deadline": "2026-12-01"
+    }
+  },
+  {
+    "id": "SMP-C-04",
+    "source_type": "complaint",
+    "raw_text": "Khách góp ý nhẹ: nhãn sản phẩm lô LBL-77 in hơi mờ.",
+    "expected": {
+      "category": "PACKAGING_DEFECT",
+      "priority": "LOW",
+      "batch_or_product": "LBL-77",
+      "quantity": null
+    }
+  },
+  {
+    "id": "SMP-C-05",
+    "source_type": "complaint",
+    "raw_text": "Lô QC-310 có 25 hộp bị móp méo khi vận chuyển, khiếu nại gấp, cần xử lý trước ngày mai.",
+    "expected": {
+      "category": "DELIVERY_ISSUE",
+      "priority": "HIGH",
+      "batch_or_product": "QC-310",
+      "quantity": 25,
+      "deadline": "2026-11-27"
+    }
+  },
+  {
+    "id": "SMP-C-06",
+    "source_type": "complaint",
+    "raw_text": "Băng chuyền số 2 kêu to bất thường từ sáng nay.",
+    "expected": {
+      "category": "EQUIPMENT_FAULT",
+      "priority": "MEDIUM",
+      "batch_or_product": null,
+      "quantity": null
+    }
+  },
+  {
+    "id": "SMP-C-07",
+    "source_type": "complaint",
+    "raw_text": "Sản phẩm bị nứt.",
+    "expected": {
+      "category": "QUALITY_ISSUE",
+      "priority": "HIGH",
+      "batch_or_product": null,
+      "quantity": null,
+      "missing_contains": [
+        "batch_or_product",
+        "quantity"
+      ]
+    }
+  },
+  {
+    "id": "SMP-C-08",
+    "source_type": "complaint",
+    "raw_text": "Khách báo có sản phẩm lỗi nhưng không nói rõ lô hoặc số lượng.",
+    "expected": {
+      "category": "QUALITY_ISSUE",
+      "batch_or_product": null,
+      "quantity": null,
+      "no_assignee": true
+    }
+  }
+]

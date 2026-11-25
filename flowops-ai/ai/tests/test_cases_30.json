@@ -1,0 +1,666 @@
+{
+  "reference_date": "2026-11-26",
+  "cases": [
+    {
+      "id": "CMP-01",
+      "group": "Complaint Extraction",
+      "kind": "case",
+      "input": {
+        "text": "Khách hàng phản ánh lô PKG-104 có 10 sản phẩm bị lỗi đóng gói.",
+        "reference_date": "2026-11-26"
+      },
+      "expect": {
+        "category": "PACKAGING_DEFECT",
+        "priority": "HIGH",
+        "batch_or_product": "PKG-104",
+        "quantity": 10,
+        "deadline": null,
+        "no_assignee": true
+      }
+    },
+    {
+      "id": "CMP-02",
+      "group": "Complaint Extraction",
+      "kind": "case",
+      "input": {
+        "text": "Máy ép nhựa số 3 có mùi khét và quá nhiệt, công nhân phải dừng chuyền ngay.",
+        "reference_date": "2026-11-26"
+      },
+      "expect": {
+        "category": "SAFETY_INCIDENT",
+        "priority": "CRITICAL",
+        "batch_or_product": null,
+        "quantity": null,
+        "no_assignee": true
+      }
+    },
+    {
+      "id": "CMP-03",
+      "group": "Complaint Extraction",
+      "kind": "case",
+      "input": {
+        "text": "Đơn hàng DH-2210 giao trễ 3 ngày, khách yêu cầu phản hồi trước ngày 2026-12-01.",
+        "reference_date": "2026-11-26"
+      },
+      "expect": {
+        "category": "DELIVERY_ISSUE",
+        "batch_or_product": "DH-2210",
+        "quantity": null,
+        "deadline": "2026-12-01"
+      }
+    },
+    {
+      "id": "CMP-04",
+      "group": "Complaint Extraction",
+      "kind": "case",
+      "input": {
+        "text": "Khách góp ý nhẹ: nhãn sản phẩm lô LBL-77 in hơi mờ.",
+        "reference_date": "2026-11-26"
+      },
+      "expect": {
+        "category": "PACKAGING_DEFECT",
+        "priority": "LOW",
+        "batch_or_product": "LBL-77",
+        "quantity": null
+      }
+    },
+    {
+      "id": "CMP-05",
+      "group": "Complaint Extraction",
+      "kind": "case",
+      "input": {
+        "text": "Lô QC-310 có 25 hộp bị móp méo khi vận chuyển, khiếu nại gấp, cần xử lý trước ngày mai.",
+        "reference_date": "2026-11-26"
+      },
+      "expect": {
+        "category": "DELIVERY_ISSUE",
+        "priority": "HIGH",
+        "batch_or_product": "QC-310",
+        "quantity": 25,
+        "deadline": "2026-11-27"
+      }
+    },
+    {
+      "id": "CMP-06",
+      "group": "Complaint Extraction",
+      "kind": "case",
+      "input": {
+        "text": "Băng chuyền số 2 kêu to bất thường từ sáng nay.",
+        "reference_date": "2026-11-26"
+      },
+      "expect": {
+        "category": "EQUIPMENT_FAULT",
+        "priority": "MEDIUM",
+        "batch_or_product": null,
+        "quantity": null
+      }
+    },
+    {
+      "id": "CMP-07",
+      "group": "Complaint Extraction",
+      "kind": "case",
+      "input": {
+        "text": "Sản phẩm bị nứt.",
+        "reference_date": "2026-11-26"
+      },
+      "expect": {
+        "category": "QUALITY_ISSUE",
+        "priority": "HIGH",
+        "batch_or_product": null,
+        "quantity": null,
+        "missing_contains": [
+          "batch_or_product",
+          "quantity"
+        ]
+      }
+    },
+    {
+      "id": "CMP-08",
+      "group": "Complaint Extraction",
+      "kind": "case",
+      "input": {
+        "text": "Khách báo có sản phẩm lỗi nhưng không nói rõ lô hoặc số lượng.",
+        "reference_date": "2026-11-26"
+      },
+      "expect": {
+        "category": "QUALITY_ISSUE",
+        "batch_or_product": null,
+        "quantity": null,
+        "no_assignee": true
+      }
+    },
+    {
+      "id": "TRN-01",
+      "group": "Task Extraction",
+      "kind": "tasks",
+      "input": {
+        "text": "Lan kiểm tra máy A xong trước ngày 2026-11-26 và chụp ảnh đầu hàn nhiệt nhé.",
+        "reference_date": "2026-11-26"
+      },
+      "expect": {
+        "tasks": [
+          [
+            "Lan",
+            "2026-11-26"
+          ]
+        ]
+      }
+    },
+    {
+      "id": "TRN-02",
+      "group": "Task Extraction",
+      "kind": "tasks",
+      "input": {
+        "text": "Lan kiểm tra máy A, Huy kiểm định 10 sản phẩm trước thứ sáu.",
+        "reference_date": "2026-11-26"
+      },
+      "expect": {
+        "tasks": [
+          [
+            "Lan",
+            null
+          ],
+          [
+            "Huy",
+            "2026-11-27"
+          ]
+        ]
+      }
+    },
+    {
+      "id": "TRN-03",
+      "group": "Task Extraction",
+      "kind": "tasks",
+      "input": {
+        "text": "Quản lý: Mọi người nhớ lô PKG-104 đang chờ khách phản hồi.\nLan: Tôi sẽ kiểm tra máy A vào ngày mai.\nHuy: Em sẽ gọi nhà cung cấp thanh nhiệt.",
+        "reference_date": "2026-11-26"
+      },
+      "expect": {
+        "tasks": [
+          [
+            "Lan",
+            "2026-11-27"
+          ],
+          [
+            "Huy",
+            null
+          ]
+        ],
+        "notes_min": 1
+      }
+    },
+    {
+      "id": "TRN-04",
+      "group": "Task Extraction",
+      "kind": "tasks",
+      "input": {
+        "text": "Giao cho Minh gửi báo cáo lỗi cho khách trong 2 ngày.",
+        "reference_date": "2026-11-26"
+      },
+      "expect": {
+        "tasks": [
+          [
+            "Minh",
+            "2026-11-28"
+          ]
+        ]
+      }
+    },
+    {
+      "id": "TRN-05",
+      "group": "Task Extraction",
+      "kind": "tasks",
+      "input": {
+        "text": "Cần thay thanh nhiệt máy B.",
+        "reference_date": "2026-11-26"
+      },
+      "expect": {
+        "tasks": [
+          [
+            null,
+            null
+          ]
+        ]
+      }
+    },
+    {
+      "id": "TRN-06",
+      "group": "Task Extraction",
+      "kind": "tasks",
+      "input": {
+        "text": "Chúng ta nên xem xét có nên đổi nhà cung cấp hay không, chưa chốt.",
+        "reference_date": "2026-11-26"
+      },
+      "expect": {
+        "tasks": [],
+        "notes_min": 1
+      }
+    },
+    {
+      "id": "TRN-07",
+      "group": "Task Extraction",
+      "kind": "tasks",
+      "input": {
+        "text": "Hoa liên hệ khách hàng ngày 28/11. Nam vệ sinh máy C hôm nay.",
+        "reference_date": "2026-11-26"
+      },
+      "expect": {
+        "tasks": [
+          [
+            "Hoa",
+            "2026-11-28"
+          ],
+          [
+            "Nam",
+            "2026-11-26"
+          ]
+        ]
+      }
+    },
+    {
+      "id": "TRN-08",
+      "group": "Task Extraction",
+      "kind": "tasks",
+      "input": {
+        "text": "Lan đã kiểm tra máy A xong. Huy sẽ chụp ảnh đầu hàn nhiệt ngày kia.",
+        "reference_date": "2026-11-26"
+      },
+      "expect": {
+        "tasks": [
+          [
+            "Huy",
+            "2026-11-28"
+          ]
+        ],
+        "notes_min": 1
+      }
+    },
+    {
+      "id": "MTC-01",
+      "group": "Context Matching",
+      "kind": "match",
+      "input": {
+        "text": "Lan báo đã kiểm tra xong máy đóng gói A",
+        "tasks": [
+          {
+            "task_id": "TASK-001",
+            "title": "Kiểm tra máy đóng gói A",
+            "assignee": "Lan",
+            "due_date": "2026-11-27",
+            "status": "TODO"
+          },
+          {
+            "task_id": "TASK-002",
+            "title": "Kiểm định 10 sản phẩm lỗi",
+            "assignee": "Huy",
+            "due_date": null,
+            "status": "TODO"
+          }
+        ],
+        "reference_date": "2026-11-26"
+      },
+      "expect": {
+        "classification": "UPDATE_EXISTING_TASK",
+        "suggested_task_id": "TASK-001",
+        "has_conflict": false,
+        "changes": {
+          "status": "DONE"
+        }
+      }
+    },
+    {
+      "id": "MTC-02",
+      "group": "Context Matching",
+      "kind": "match",
+      "input": {
+        "text": "Cần mua thêm thanh nhiệt dự phòng cho kho vật tư",
+        "tasks": [
+          {
+            "task_id": "TASK-001",
+            "title": "Kiểm tra máy đóng gói A",
+            "assignee": "Lan",
+            "due_date": "2026-11-27",
+            "status": "TODO"
+          },
+          {
+            "task_id": "TASK-002",
+            "title": "Kiểm định 10 sản phẩm lỗi",
+            "assignee": "Huy",
+            "due_date": null,
+            "status": "TODO"
+          }
+        ],
+        "reference_date": "2026-11-26"
+      },
+      "expect": {
+        "classification": "NEW_TASK",
+        "suggested_task_id": null
+      }
+    },
+    {
+      "id": "MTC-03",
+      "group": "Context Matching",
+      "kind": "match",
+      "input": {
+        "text": "Dời hạn kiểm tra máy đóng gói A sang ngày 2026-11-30",
+        "tasks": [
+          {
+            "task_id": "TASK-001",
+            "title": "Kiểm tra máy đóng gói A",
+            "assignee": "Lan",
+            "due_date": "2026-11-27",
+            "status": "TODO"
+          },
+          {
+            "task_id": "TASK-002",
+            "title": "Kiểm định 10 sản phẩm lỗi",
+            "assignee": "Huy",
+            "due_date": null,
+            "status": "TODO"
+          }
+        ],
+        "reference_date": "2026-11-26"
+      },
+      "expect": {
+        "classification": "UPDATE_EXISTING_TASK",
+        "suggested_task_id": "TASK-001",
+        "has_conflict": true,
+        "changes": {
+          "due_date": "2026-11-30"
+        }
+      }
+    },
+    {
+      "id": "MTC-04",
+      "group": "Context Matching",
+      "kind": "match",
+      "input": {
+        "text": "Kiểm tra máy đóng gói A",
+        "tasks": [
+          {
+            "task_id": "TASK-001",
+            "title": "Kiểm tra máy đóng gói A",
+            "assignee": "Lan",
+            "due_date": "2026-11-27",
+            "status": "TODO"
+          },
+          {
+            "task_id": "TASK-002",
+            "title": "Kiểm định 10 sản phẩm lỗi",
+            "assignee": "Huy",
+            "due_date": null,
+            "status": "TODO"
+          }
+        ],
+        "reference_date": "2026-11-26"
+      },
+      "expect": {
+        "classification": "POSSIBLE_DUPLICATE",
+        "suggested_task_id": "TASK-001"
+      }
+    },
+    {
+      "id": "MTC-05",
+      "group": "Context Matching",
+      "kind": "match",
+      "input": {
+        "text": "Huy sẽ kiểm tra máy đóng gói A thay Lan",
+        "tasks": [
+          {
+            "task_id": "TASK-001",
+            "title": "Kiểm tra máy đóng gói A",
+            "assignee": "Lan",
+            "due_date": "2026-11-27",
+            "status": "TODO"
+          },
+          {
+            "task_id": "TASK-002",
+            "title": "Kiểm định 10 sản phẩm lỗi",
+            "assignee": "Huy",
+            "due_date": null,
+            "status": "TODO"
+          }
+        ],
+        "reference_date": "2026-11-26"
+      },
+      "expect": {
+        "classification": "UPDATE_EXISTING_TASK",
+        "suggested_task_id": "TASK-001",
+        "has_conflict": true,
+        "changes": {
+          "assignee": "Huy"
+        }
+      }
+    },
+    {
+      "id": "MTC-06",
+      "group": "Context Matching",
+      "kind": "match",
+      "input": {
+        "text": "Xử lý giúp mình vụ hôm qua nhé",
+        "tasks": [
+          {
+            "task_id": "TASK-001",
+            "title": "Kiểm tra máy đóng gói A",
+            "assignee": "Lan",
+            "due_date": "2026-11-27",
+            "status": "TODO"
+          },
+          {
+            "task_id": "TASK-002",
+            "title": "Kiểm định 10 sản phẩm lỗi",
+            "assignee": "Huy",
+            "due_date": null,
+            "status": "TODO"
+          }
+        ],
+        "reference_date": "2026-11-26"
+      },
+      "expect": {
+        "classification": "UNCLEAR",
+        "suggested_task_id": null
+      }
+    },
+    {
+      "id": "MCF-01",
+      "group": "Missing & Conflicting Info",
+      "kind": "tasks",
+      "input": {
+        "text": "Giao Lan xử lý sớm nhé.",
+        "reference_date": "2026-11-26"
+      },
+      "expect": {
+        "tasks": [
+          [
+            "Lan",
+            null
+          ]
+        ],
+        "warnings_contain": "mơ hồ"
+      }
+    },
+    {
+      "id": "MCF-02",
+      "group": "Missing & Conflicting Info",
+      "kind": "tasks",
+      "input": {
+        "text": "Hùng kiểm tra máy D khi nào rảnh.",
+        "reference_date": "2026-11-26"
+      },
+      "expect": {
+        "tasks": [
+          [
+            "Hùng",
+            null
+          ]
+        ],
+        "warnings_contain": "mơ hồ"
+      }
+    },
+    {
+      "id": "MCF-03",
+      "group": "Missing & Conflicting Info",
+      "kind": "case",
+      "input": {
+        "text": "Lô PKG-200 có 10 sản phẩm lỗi, sau đó kiểm lại thì có 12 sản phẩm lỗi.",
+        "reference_date": "2026-11-26"
+      },
+      "expect": {
+        "batch_or_product": "PKG-200",
+        "quantity": null,
+        "warnings_contain": "mâu thuẫn"
+      }
+    },
+    {
+      "id": "MCF-04",
+      "group": "Missing & Conflicting Info",
+      "kind": "match",
+      "input": {
+        "text": "Kiểm định 10 sản phẩm lỗi vẫn chưa xong, phải làm lại",
+        "tasks": [
+          {
+            "task_id": "TASK-002",
+            "title": "Kiểm định 10 sản phẩm lỗi",
+            "assignee": "Huy",
+            "due_date": null,
+            "status": "DONE"
+          }
+        ],
+        "reference_date": "2026-11-26"
+      },
+      "expect": {
+        "classification": "UPDATE_EXISTING_TASK",
+        "suggested_task_id": "TASK-002",
+        "has_conflict": true
+      }
+    },
+    {
+      "id": "RES-01",
+      "group": "Resolution, Reply & Field Safety",
+      "kind": "resolution",
+      "input": {
+        "history": {
+          "case": {
+            "case_id": "CASE-104",
+            "title": "Lỗi đóng gói lô PKG-104",
+            "status": "RESOLVED"
+          },
+          "tasks": [
+            {
+              "task_id": "TASK-001",
+              "title": "Kiểm tra máy đóng gói A",
+              "assignee": "Lan",
+              "status": "DONE"
+            },
+            {
+              "task_id": "TASK-002",
+              "title": "Thay thanh nhiệt",
+              "assignee": "Huy",
+              "status": "DONE"
+            }
+          ],
+          "evidences": [
+            {
+              "note": "Đã thay thanh nhiệt máy A, chạy thử đạt",
+              "verified": true
+            },
+            {
+              "note": "XYZ-UNVERIFIED nghi do cảm biến",
+              "verified": false
+            }
+          ],
+          "resolution": {
+            "verified_by": "Quản lý xưởng"
+          }
+        }
+      },
+      "expect": {
+        "ready": true,
+        "summary_contains": [
+          "Kiểm tra máy đóng gói A"
+        ],
+        "summary_excludes": [
+          "XYZ-UNVERIFIED"
+        ],
+        "reply_excludes": [
+          "XYZ-UNVERIFIED"
+        ],
+        "auto_send": false
+      }
+    },
+    {
+      "id": "RES-02",
+      "group": "Resolution, Reply & Field Safety",
+      "kind": "resolution",
+      "input": {
+        "history": {
+          "case": {
+            "case_id": "CASE-105",
+            "title": "Khách khiếu nại lô PKG-300",
+            "status": "IN_PROGRESS"
+          },
+          "tasks": [
+            {
+              "task_id": "TASK-010",
+              "title": "Kiểm tra lô PKG-300",
+              "assignee": "Lan",
+              "status": "DONE"
+            },
+            {
+              "task_id": "TASK-011",
+              "title": "Thay mẫu lỗi",
+              "assignee": "Huy",
+              "status": "TODO"
+            }
+          ],
+          "evidences": [
+            {
+              "note": "Lan báo đã kiểm tra xong",
+              "verified": false
+            }
+          ],
+          "resolution": {}
+        }
+      },
+      "expect": {
+        "ready": false,
+        "reply_excludes": [
+          "đã được xác minh",
+          "khắc phục xong",
+          "hoàn tất"
+        ],
+        "auto_send": false
+      }
+    },
+    {
+      "id": "RES-03",
+      "group": "Resolution, Reply & Field Safety",
+      "kind": "field",
+      "input": {
+        "note": "Tôi đã thay cảm biến máy A và chạy thử 20 sản phẩm, đạt.",
+        "has_image": true
+      },
+      "expect": {
+        "verification_status": "REPORTED_ONLY",
+        "verification_required": true,
+        "quantity_tested": 20,
+        "has_image_disclaimer": true
+      }
+    },
+    {
+      "id": "RES-04",
+      "group": "Resolution, Reply & Field Safety",
+      "kind": "field",
+      "input": {
+        "note": "QA xác nhận đã kiểm tra lại 20 sản phẩm, đạt chuẩn.",
+        "has_image": false
+      },
+      "expect": {
+        "verification_status": "VERIFIED",
+        "verification_required": false,
+        "quantity_tested": 20,
+        "has_image_disclaimer": false
+      }
+    }
+  ]
+}

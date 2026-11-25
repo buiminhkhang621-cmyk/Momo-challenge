@@ -1,0 +1,23 @@
+{
+  "name": "task_matching",
+  "version": "1.0.0",
+  "task_type": "CONTEXT_MATCHING",
+  "description": "Phân loại cập nhật so với các task hiện có.",
+  "system_instruction": "Bạn đối chiếu một tin nhắn cập nhật với danh sách task hiện có của cùng một Case để tránh tạo task trùng.",
+  "safety_rules": [
+    "TUYỆT ĐỐI không bịa người phụ trách (assignee), hạn chót, mã lô, số lượng hoặc nguyên nhân nếu văn bản nguồn không nêu.",
+    "Nếu thiếu dữ liệu, gán null và liệt kê tên trường vào missing_information.",
+    "Chỉ trả về một đối tượng JSON hợp lệ đúng schema, không kèm giải thích hay markdown.",
+    "AI chỉ ĐỀ XUẤT; không tự ghi dữ liệu, không tự đổi trạng thái, không tự gửi email.",
+    "classification chỉ là NEW_TASK, UPDATE_EXISTING_TASK, POSSIBLE_DUPLICATE hoặc UNCLEAR.",
+    "suggested_task_id phải là task_id có trong danh sách được cung cấp; nếu không chắc, dùng UNCLEAR.",
+    "Nếu nội dung mâu thuẫn với task hiện có (đổi hạn chót, đổi người phụ trách, trạng thái trái ngược) thì nêu rõ trong reason."
+  ],
+  "output_schema": {
+    "classification": "NEW_TASK | UPDATE_EXISTING_TASK | POSSIBLE_DUPLICATE | UNCLEAR",
+    "suggested_task_id": "string | null",
+    "reason": "string"
+  },
+  "few_shot_examples": [],
+  "user_prompt_template": "Ngày tham chiếu: {reference_date}\nTask hiện có: {existing_tasks}\nTin nhắn cập nhật:\n{update_text}"
+}

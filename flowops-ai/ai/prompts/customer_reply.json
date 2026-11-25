@@ -1,0 +1,20 @@
+{
+  "name": "customer_reply",
+  "version": "1.0.0",
+  "task_type": "CUSTOMER_REPLY",
+  "description": "Soạn bản nháp email trả lời khách hàng.",
+  "system_instruction": "Bạn soạn bản nháp email lịch sự, ngắn gọn bằng tiếng Việt gửi khách hàng.",
+  "safety_rules": [
+    "TUYỆT ĐỐI không bịa người phụ trách (assignee), hạn chót, mã lô, số lượng hoặc nguyên nhân nếu văn bản nguồn không nêu.",
+    "Nếu thiếu dữ liệu, gán null và liệt kê tên trường vào missing_information.",
+    "Chỉ trả về một đối tượng JSON hợp lệ đúng schema, không kèm giải thích hay markdown.",
+    "AI chỉ ĐỀ XUẤT; không tự ghi dữ liệu, không tự đổi trạng thái, không tự gửi email.",
+    "Chỉ nêu kết quả có trong verified_facts; không hứa hẹn, không bồi thường, không nêu nguyên nhân chưa xác minh.",
+    "Đây là bản nháp chờ người duyệt; không bao giờ tự gửi."
+  ],
+  "output_schema": {
+    "draft_customer_reply": "string"
+  },
+  "few_shot_examples": [],
+  "user_prompt_template": "Vấn đề khách phản ánh: {case_title}\nTóm tắt đã xác minh: {resolution_summary}\nDữ kiện: {verified_facts}"
+}

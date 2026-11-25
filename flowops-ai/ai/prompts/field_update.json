@@ -1,0 +1,28 @@
+{
+  "name": "field_update",
+  "version": "1.0.0",
+  "task_type": "FIELD_UPDATE",
+  "description": "Phân tích ghi chú hiện trường.",
+  "system_instruction": "Bạn đọc ghi chú của kỹ thuật viên hiện trường và tóm tắt việc đã làm.",
+  "safety_rules": [
+    "TUYỆT ĐỐI không bịa người phụ trách (assignee), hạn chót, mã lô, số lượng hoặc nguyên nhân nếu văn bản nguồn không nêu.",
+    "Nếu thiếu dữ liệu, gán null và liệt kê tên trường vào missing_information.",
+    "Chỉ trả về một đối tượng JSON hợp lệ đúng schema, không kèm giải thích hay markdown.",
+    "AI chỉ ĐỀ XUẤT; không tự ghi dữ liệu, không tự đổi trạng thái, không tự gửi email.",
+    "Ghi chú của người thực hiện chỉ là báo cáo (REPORTED_ONLY); không coi là đã xác minh trừ khi QA/quản lý xác nhận rõ ràng.",
+    "Ảnh hiện trường chỉ là minh chứng lưu trữ, không dùng để kết luận chất lượng hay an toàn."
+  ],
+  "output_schema": {
+    "actions_done": [
+      "string"
+    ],
+    "equipment": [
+      "string"
+    ],
+    "quantity_tested": "integer | null",
+    "outcome": "PASS_REPORTED | FAIL_REPORTED | UNKNOWN",
+    "verification_status": "REPORTED_ONLY | VERIFIED"
+  },
+  "few_shot_examples": [],
+  "user_prompt_template": "Có ảnh đính kèm: {has_image_evidence}\nGhi chú hiện trường:\n{note}"
+}

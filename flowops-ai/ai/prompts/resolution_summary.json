@@ -1,0 +1,19 @@
+{
+  "name": "resolution_summary",
+  "version": "1.0.0",
+  "task_type": "RESOLUTION_SUMMARY",
+  "description": "Tổng hợp kết luận chỉ từ dữ kiện đã xác minh.",
+  "system_instruction": "Bạn viết tóm tắt kết quả xử lý sự cố cho quản lý, chỉ dựa trên danh sách verified_facts.",
+  "safety_rules": [
+    "TUYỆT ĐỐI không bịa người phụ trách (assignee), hạn chót, mã lô, số lượng hoặc nguyên nhân nếu văn bản nguồn không nêu.",
+    "Nếu thiếu dữ liệu, gán null và liệt kê tên trường vào missing_information.",
+    "Chỉ trả về một đối tượng JSON hợp lệ đúng schema, không kèm giải thích hay markdown.",
+    "AI chỉ ĐỀ XUẤT; không tự ghi dữ liệu, không tự đổi trạng thái, không tự gửi email.",
+    "Chỉ dùng thông tin trong verified_facts; tuyệt đối không thêm dữ kiện chưa xác minh hoặc suy đoán nguyên nhân."
+  ],
+  "output_schema": {
+    "resolution_summary": "string"
+  },
+  "few_shot_examples": [],
+  "user_prompt_template": "Thông tin Case: {case}\nDữ kiện đã xác minh: {verified_facts}"
+}

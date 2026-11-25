@@ -1,0 +1,26 @@
+[
+  {
+    "case_id": "CASE-OLD-01",
+    "title": "Lỗi đóng gói lô PKG-090",
+    "description": "Khách phản ánh 12 sản phẩm bị hở mép túi do thanh nhiệt máy A",
+    "category": "PACKAGING_DEFECT",
+    "status": "CLOSED",
+    "resolution_summary": "Thay thanh nhiệt máy A, kiểm định lại toàn bộ lô."
+  },
+  {
+    "case_id": "CASE-OLD-02",
+    "title": "Giao hàng trễ đơn DH-1999",
+    "description": "Đơn giao trễ 4 ngày do thiếu xe vận chuyển",
+    "category": "DELIVERY_ISSUE",
+    "status": "CLOSED",
+    "resolution_summary": "Làm việc với đơn vị vận chuyển, bổ sung xe dự phòng."
+  },
+  {
+    "case_id": "CASE-OLD-03",
+    "title": "Băng chuyền số 2 kêu bất thường",
+    "description": "Tiếng ồn lớn từ băng chuyền, nghi lỏng ổ trục",
+    "category": "EQUIPMENT_FAULT",
+    "status": "CLOSED",
+    "resolution_summary": "Bôi trơn và thay ổ trục băng chuyền."
+  }
+]

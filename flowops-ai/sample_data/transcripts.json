@@ -1,0 +1,97 @@
+[
+  {
+    "id": "SMP-T-01",
+    "source_type": "meeting_transcript",
+    "raw_text": "Lan kiểm tra máy A xong trước ngày 2026-11-26 và chụp ảnh đầu hàn nhiệt nhé.",
+    "expected_tasks": [
+      [
+        "Lan",
+        "2026-11-26"
+      ]
+    ]
+  },
+  {
+    "id": "SMP-T-02",
+    "source_type": "meeting_transcript",
+    "raw_text": "Lan kiểm tra máy A, Huy kiểm định 10 sản phẩm trước thứ sáu.",
+    "expected_tasks": [
+      [
+        "Lan",
+        null
+      ],
+      [
+        "Huy",
+        "2026-11-27"
+      ]
+    ]
+  },
+  {
+    "id": "SMP-T-03",
+    "source_type": "meeting_transcript",
+    "raw_text": "Quản lý: Mọi người nhớ lô PKG-104 đang chờ khách phản hồi.\nLan: Tôi sẽ kiểm tra máy A vào ngày mai.\nHuy: Em sẽ gọi nhà cung cấp thanh nhiệt.",
+    "expected_tasks": [
+      [
+        "Lan",
+        "2026-11-27"
+      ],
+      [
+        "Huy",
+        null
+      ]
+    ]
+  },
+  {
+    "id": "SMP-T-04",
+    "source_type": "meeting_transcript",
+    "raw_text": "Giao cho Minh gửi báo cáo lỗi cho khách trong 2 ngày.",
+    "expected_tasks": [
+      [
+        "Minh",
+        "2026-11-28"
+      ]
+    ]
+  },
+  {
+    "id": "SMP-T-05",
+    "source_type": "meeting_transcript",
+    "raw_text": "Cần thay thanh nhiệt máy B.",
+    "expected_tasks": [
+      [
+        null,
+        null
+      ]
+    ]
+  },
+  {
+    "id": "SMP-T-06",
+    "source_type": "meeting_transcript",
+    "raw_text": "Chúng ta nên xem xét có nên đổi nhà cung cấp hay không, chưa chốt.",
+    "expected_tasks": []
+  },
+  {
+    "id": "SMP-T-07",
+    "source_type": "meeting_transcript",
+    "raw_text": "Hoa liên hệ khách hàng ngày 28/11. Nam vệ sinh máy C hôm nay.",
+    "expected_tasks": [
+      [
+        "Hoa",
+        "2026-11-28"
+      ],
+      [
+        "Nam",
+        "2026-11-26"
+      ]
+    ]
+  },
+  {
+    "id": "SMP-T-08",
+    "source_type": "meeting_transcript",
+    "raw_text": "Lan đã kiểm tra máy A xong. Huy sẽ chụp ảnh đầu hàn nhiệt ngày kia.",
+    "expected_tasks": [
+      [
+        "Huy",
+        "2026-11-28"
+      ]
+    ]
+  }
+]

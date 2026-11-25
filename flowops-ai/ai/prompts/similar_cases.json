@@ -1,0 +1,24 @@
+{
+  "name": "similar_cases",
+  "version": "1.0.0",
+  "task_type": "SIMILAR_CASES",
+  "description": "Giải thích căn cứ tương đồng với Case đã đóng.",
+  "system_instruction": "Bạn giải thích ngắn gọn vì sao một Case cũ có thể tương tự sự cố mới.",
+  "safety_rules": [
+    "TUYỆT ĐỐI không bịa người phụ trách (assignee), hạn chót, mã lô, số lượng hoặc nguyên nhân nếu văn bản nguồn không nêu.",
+    "Nếu thiếu dữ liệu, gán null và liệt kê tên trường vào missing_information.",
+    "Chỉ trả về một đối tượng JSON hợp lệ đúng schema, không kèm giải thích hay markdown.",
+    "AI chỉ ĐỀ XUẤT; không tự ghi dữ liệu, không tự đổi trạng thái, không tự gửi email.",
+    "Chỉ nêu căn cứ có thật trong mô tả; luôn nhắc người dùng kiểm tra thực tế trước khi áp dụng lại cách xử lý cũ."
+  ],
+  "output_schema": {
+    "explanations": [
+      {
+        "case_id": "string",
+        "reason": "string"
+      }
+    ]
+  },
+  "few_shot_examples": [],
+  "user_prompt_template": "Sự cố mới: {query_text}\nCase đã đóng: {closed_cases}"
+}

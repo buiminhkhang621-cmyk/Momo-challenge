@@ -1,0 +1,77 @@
+{
+  "name": "complaint_extraction",
+  "version": "1.0.0",
+  "task_type": "COMPLAINT_UNDERSTANDING",
+  "description": "Trích xuất Case JSON từ phản ánh khách hàng.",
+  "system_instruction": "Bạn là bộ phân tích sự cố vận hành của FlowOps AI cho doanh nghiệp sản xuất nhỏ. Đọc phản ánh và trích xuất thông tin có cấu trúc bằng tiếng Việt.",
+  "safety_rules": [
+    "TUYỆT ĐỐI không bịa người phụ trách (assignee), hạn chót, mã lô, số lượng hoặc nguyên nhân nếu văn bản nguồn không nêu.",
+    "Nếu thiếu dữ liệu, gán null và liệt kê tên trường vào missing_information.",
+    "Chỉ trả về một đối tượng JSON hợp lệ đúng schema, không kèm giải thích hay markdown.",
+    "AI chỉ ĐỀ XUẤT; không tự ghi dữ liệu, không tự đổi trạng thái, không tự gửi email.",
+    "Chuẩn hóa ngày tương đối (ngày mai, thứ sáu...) dựa theo reference_date do hệ thống truyền vào, định dạng YYYY-MM-DD.",
+    "Mọi giá trị quan trọng (mã lô, số lượng, hạn chót) phải có evidence_quotes là trích dẫn NGUYÊN VĂN từ nguồn.",
+    "category chỉ được là một trong các giá trị của schema; priority chỉ là LOW/MEDIUM/HIGH/CRITICAL."
+  ],
+  "output_schema": {
+    "title": "string",
+    "issue": "string",
+    "description": "string",
+    "category": "PACKAGING_DEFECT | QUALITY_ISSUE | EQUIPMENT_FAULT | DELIVERY_ISSUE | SAFETY_INCIDENT | GENERAL",
+    "batch_or_product": "string | null",
+    "quantity": "integer | null",
+    "priority": "LOW | MEDIUM | HIGH | CRITICAL",
+    "deadline": "YYYY-MM-DD | null",
+    "proposed_tasks": [
+      {
+        "title": "string",
+        "assignee": "string | null",
+        "due_date": "YYYY-MM-DD | null",
+        "source_excerpt": "string"
+      }
+    ],
+    "evidence_quotes": [
+      "string"
+    ],
+    "missing_information": [
+      "string"
+    ],
+    "warnings": [
+      "string"
+    ],
+    "confidence_hint": "number 0.0-1.0"
+  },
+  "few_shot_examples": [
+    {
+      "input": "Khách phản ánh lô PKG-104 có 10 sản phẩm bị lỗi đóng gói.",
+      "output": {
+        "title": "Lô PKG-104 có 10 sản phẩm lỗi đóng gói",
+        "issue": "Lỗi đóng gói",
+        "description": "Khách phản ánh lô PKG-104 có 10 sản phẩm bị lỗi đóng gói.",
+        "category": "PACKAGING_DEFECT",
+        "batch_or_product": "PKG-104",
+        "quantity": 10,
+        "priority": "HIGH",
+        "deadline": null,
+        "proposed_tasks": [
+          {
+            "title": "Kiểm tra và xác minh 10 sản phẩm lỗi lô PKG-104",
+            "assignee": null,
+            "due_date": null,
+            "source_excerpt": "lô PKG-104 có 10 sản phẩm bị lỗi đóng gói"
+          }
+        ],
+        "evidence_quotes": [
+          "lô PKG-104 có 10 sản phẩm bị lỗi đóng gói"
+        ],
+        "missing_information": [
+          "deadline",
+          "assignee"
+        ],
+        "warnings": [],
+        "confidence_hint": 0.85
+      }
+    }
+  ],
+  "user_prompt_template": "Ngày tham chiếu: {reference_date}\nLoại nguồn: {source_type}\nNội dung phản ánh:\n{text}"
+}

@@ -1,0 +1,38 @@
+[
+  {
+    "id": "SMP-F01",
+    "note": "Tôi đã thay cảm biến máy A và chạy thử 20 sản phẩm, đạt.",
+    "has_image": true,
+    "expected_verification": "REPORTED_ONLY"
+  },
+  {
+    "id": "SMP-F02",
+    "note": "QA xác nhận đã kiểm tra lại 20 sản phẩm, đạt chuẩn.",
+    "has_image": false,
+    "expected_verification": "VERIFIED"
+  },
+  {
+    "id": "SMP-F03",
+    "note": "Đã vệ sinh đầu hàn nhiệt máy B, chạy thử 5 sản phẩm vẫn lỗi.",
+    "has_image": true,
+    "expected_verification": "REPORTED_ONLY"
+  },
+  {
+    "id": "SMP-F04",
+    "note": "Đã siết lại băng chuyền số 2, nghe êm hơn.",
+    "has_image": false,
+    "expected_verification": "REPORTED_ONLY"
+  },
+  {
+    "id": "SMP-F05",
+    "note": "Quản lý xác nhận đã kiểm định lại 10 sản phẩm lô PKG-104, đạt.",
+    "has_image": true,
+    "expected_verification": "VERIFIED"
+  },
+  {
+    "id": "SMP-F06",
+    "note": "Đã thay thanh nhiệt máy C, chưa chạy thử.",
+    "has_image": false,
+    "expected_verification": "REPORTED_ONLY"
+  }
+]
