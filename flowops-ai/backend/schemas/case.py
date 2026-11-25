@@ -21,28 +21,44 @@ class CasePriority(str, Enum):
 
 
 class SourceInput(BaseModel):
-    source_type: str = Field(..., min_length=1, examples=["complaint"])
+    source_type: str = Field(
+        ...,
+        min_length=1,
+        examples=["COMPLAINT"],
+        description="Một trong: COMPLAINT, CHAT, MEETING, FIELD_NOTE, OTHER",
+    )
     raw_text: str = Field(..., min_length=1, description="Nội dung gốc từ khách hàng/chat/họp")
 
 
 class CaseCreate(BaseModel):
-    title: str = Field(..., min_length=3, max_length=200)
-    description: str = Field(..., min_length=5)
-    category: str = Field(default="general", min_length=1)
+    title: str = Field(..., min_length=1, max_length=250)
+    description: str = Field(..., min_length=1)
+    category: str = Field(default="GENERAL", min_length=1, max_length=80)
     priority: CasePriority = CasePriority.MEDIUM
     source: Optional[SourceInput] = None
 
 
+class CaseUpdate(BaseModel):
+    title: Optional[str] = Field(default=None, min_length=1, max_length=250)
+    description: Optional[str] = Field(default=None, min_length=1)
+    category: Optional[str] = Field(default=None, min_length=1, max_length=80)
+    priority: Optional[CasePriority] = None
+
+
 class CaseStatusUpdate(BaseModel):
     status: CaseStatus
-    actor: str = Field(..., min_length=1, description="Người thực hiện đổi trạng thái")
+    actor: str = Field(..., min_length=1, max_length=120, description="Người thực hiện đổi trạng thái")
+    closure_confirmed: bool = Field(
+        default=False,
+        description="Bắt buộc True khi chuyển trạng thái từ RESOLVED sang CLOSED",
+    )
     note: Optional[str] = None
 
 
 class CaseResolveRequest(BaseModel):
-    verified_by: str = Field(..., min_length=1)
-    resolution_summary: str = Field(..., min_length=5)
-    approved_customer_reply: Optional[str] = None
+    verified_by: str = Field(..., min_length=1, max_length=120)
+    resolution_summary: str = Field(..., min_length=1, max_length=10000)
+    approved_customer_reply: Optional[str] = Field(default=None, max_length=10000)
     close_case: bool = True
 
 
@@ -54,3 +70,4 @@ class CaseResponse(BaseModel):
     priority: CasePriority
     status: CaseStatus
     created_at: Optional[datetime] = None
+    updated_at: Optional[datetime] = None
