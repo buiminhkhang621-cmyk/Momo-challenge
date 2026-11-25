@@ -194,6 +194,7 @@ def approve_case(payload: ApproveCaseRequest, db: Session = Depends(get_db)):
             "description": t.description,
             "assignee": t.assignee,
             "due_date": t.due_date,
+            "source_excerpt": t.source_excerpt,
         }
         for t in payload.reviewed_tasks
     ]
@@ -243,6 +244,7 @@ def approve_tasks(
             "description": t.description,
             "assignee": t.assignee,
             "due_date": t.due_date,
+            "source_excerpt": t.source_excerpt,
         }
         for t in payload.reviewed_tasks
     ]

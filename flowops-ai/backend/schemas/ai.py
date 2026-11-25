@@ -40,6 +40,7 @@ class ProposedTask(BaseModel):
     due_date: Optional[date] = None
     action: Literal["CREATE"] = "CREATE"
     target_task_id: Optional[str] = None
+    source_excerpt: Optional[str] = None
 
 
 class AIExtractCaseProposal(BaseModel):

@@ -18,6 +18,7 @@ class ReviewedTask(BaseModel):
     description: Optional[str] = None
     assignee: Optional[str] = None
     due_date: Optional[date] = None
+    source_excerpt: Optional[str] = Field(default=None, max_length=500)
 
 
 class ApproveCaseRequest(BaseModel):

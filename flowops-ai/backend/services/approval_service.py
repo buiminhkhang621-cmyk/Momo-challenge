@@ -45,7 +45,7 @@ def _validate_case_input(reviewed_case: dict) -> None:
 
 def _validate_task_input(reviewed_task: dict) -> None:
     """Validate trường được phép tạo Task (theo D2)."""
-    allowed = {"title", "description", "assignee", "due_date"}
+    allowed = {"title", "description", "assignee", "due_date", "source_excerpt"}
     for key in reviewed_task.keys():
         if key not in allowed:
             raise ServiceValidationError(f"Trường '{key}' không được phép tạo Task")
@@ -158,14 +158,38 @@ def apply_approved_case(
         details={"source_id": source.id, "type": source_type},
     )
 
+    # Helper function to check exact excerpt inclusion with normalized whitespace
+    def _verify_excerpt(src_text: str, excerpt: str | None) -> tuple[bool, str | None]:
+        if not excerpt or not excerpt.strip():
+            return False, None
+        clean_excerpt = " ".join(excerpt.strip().split())
+        clean_src = " ".join(src_text.strip().split())
+        if clean_excerpt and clean_excerpt in clean_src:
+            return True, excerpt.strip()
+        return False, excerpt.strip()
+
     task_created_events = []
-    for task in tasks:
+    for idx, task in enumerate(tasks):
+        t_input = reviewed_tasks[idx] if idx < len(reviewed_tasks) else {}
+        excerpt_raw = t_input.get("source_excerpt")
+        verified, clean_excerpt = _verify_excerpt(source_content, excerpt_raw)
+        
+        evt_details = {
+            "task_id": task.id,
+            "source_id": source.id,
+        }
+        if clean_excerpt is not None:
+            evt_details["source_excerpt"] = clean_excerpt
+            evt_details["excerpt_verified"] = verified
+        else:
+            evt_details["excerpt_verified"] = False
+
         evt = log_event(
             db,
             case_id=case.id,
             actor=actor,
             action="TASK_CREATED",
-            details={"task_id": task.id},
+            details=evt_details,
         )
         task_created_events.append(evt)
 
@@ -257,14 +281,37 @@ def apply_approved_tasks(
         details={"source_id": source.id, "type": source_type},
     )
 
+    def _verify_excerpt_existing(src_text: str, excerpt: str | None) -> tuple[bool, str | None]:
+        if not excerpt or not excerpt.strip():
+            return False, None
+        clean_excerpt = " ".join(excerpt.strip().split())
+        clean_src = " ".join(src_text.strip().split())
+        if clean_excerpt and clean_excerpt in clean_src:
+            return True, excerpt.strip()
+        return False, excerpt.strip()
+
     task_created_events = []
-    for task in tasks:
+    for idx, task in enumerate(tasks):
+        t_input = reviewed_tasks[idx] if idx < len(reviewed_tasks) else {}
+        excerpt_raw = t_input.get("source_excerpt")
+        verified, clean_excerpt = _verify_excerpt_existing(source_content, excerpt_raw)
+
+        evt_details = {
+            "task_id": task.id,
+            "source_id": source.id,
+        }
+        if clean_excerpt is not None:
+            evt_details["source_excerpt"] = clean_excerpt
+            evt_details["excerpt_verified"] = verified
+        else:
+            evt_details["excerpt_verified"] = False
+
         evt = log_event(
             db,
             case_id=case.id,
             actor=actor,
             action="TASK_CREATED",
-            details={"task_id": task.id},
+            details=evt_details,
         )
         task_created_events.append(evt)
 
