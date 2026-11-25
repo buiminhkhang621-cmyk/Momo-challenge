@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import date, datetime
 from enum import Enum
 from typing import Optional
 
@@ -9,23 +9,26 @@ class TaskStatus(str, Enum):
     TODO = "TODO"
     IN_PROGRESS = "IN_PROGRESS"
     DONE = "DONE"
-    BLOCKED = "BLOCKED"
 
 
 class TaskCreate(BaseModel):
     case_id: str = Field(..., min_length=1, description="Mã Case liên kết")
-    title: str = Field(..., min_length=3, max_length=200)
+    title: str = Field(..., min_length=1, max_length=250)
     description: Optional[str] = None
     assignee: Optional[str] = None
-    due_date: Optional[datetime] = None
+    due_date: Optional[date] = None
 
 
 class TaskUpdate(BaseModel):
-    title: Optional[str] = Field(default=None, min_length=3, max_length=200)
+    title: Optional[str] = Field(default=None, min_length=1, max_length=250)
     description: Optional[str] = None
     assignee: Optional[str] = None
-    due_date: Optional[datetime] = None
-    status: Optional[TaskStatus] = None
+    due_date: Optional[date] = None
+
+
+class TaskStatusUpdate(BaseModel):
+    status: TaskStatus
+    actor: str = Field(..., min_length=1, max_length=120, description="Người thực hiện đổi trạng thái")
 
 
 class TaskResponse(BaseModel):
@@ -34,5 +37,7 @@ class TaskResponse(BaseModel):
     title: str
     description: Optional[str] = None
     assignee: Optional[str] = None
-    due_date: Optional[datetime] = None
+    due_date: Optional[date] = None
     status: TaskStatus
+    created_at: Optional[datetime] = None
+    updated_at: Optional[datetime] = None

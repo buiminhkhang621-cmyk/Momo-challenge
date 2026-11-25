@@ -1,12 +1,19 @@
+import logging
+
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
+from backend.api.ai import router as ai_router
 from backend.api.cases import router as cases_router
+from backend.api.evidence import router as evidence_router
+from backend.api.tasks import router as tasks_router
 from backend.config import settings
 from backend.services.errors import ConflictError, NotFoundError, ServiceValidationError
 from backend.services.workflow_service import InvalidStateTransition
+
+logger = logging.getLogger(__name__)
 
 app = FastAPI(title=settings.app_name, version="0.1.0")
 
@@ -101,7 +108,26 @@ async def conflict_exception_handler(request: Request, exc: ConflictError):
     )
 
 
+@app.exception_handler(Exception)
+async def generic_exception_handler(request: Request, exc: Exception):
+    logger.exception("Lỗi hệ thống không xử lý được: %s", exc)
+    return JSONResponse(
+        status_code=500,
+        content={
+            "success": False,
+            "error": {
+                "code": "INTERNAL_SERVER_ERROR",
+                "message": "Đã xảy ra lỗi nội bộ máy chủ. Vui lòng thử lại sau.",
+                "details": [],
+            },
+        },
+    )
+
+
 app.include_router(cases_router)
+app.include_router(tasks_router)
+app.include_router(evidence_router)
+app.include_router(ai_router)
 
 
 @app.get("/health")

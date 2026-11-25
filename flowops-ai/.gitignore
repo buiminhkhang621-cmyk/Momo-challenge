@@ -4,3 +4,6 @@ __pycache__/
 backend/data/*.db
 backend/data/*.db-*
 .env
+uploads/
+*.db
+

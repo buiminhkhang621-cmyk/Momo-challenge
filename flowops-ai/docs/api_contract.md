@@ -1,4 +1,4 @@
-# FlowOps AI — API Contract (v1.0)
+# FlowOps AI — API Contract (v2.0)
 
 Tài liệu thống nhất giao tiếp giữa **Frontend**, **Backend 2-B (API)**, **Backend 2-A (Database & Workflow)** và **Backend 1 (AI Engine)**.
 
@@ -10,18 +10,22 @@ Tài liệu thống nhất giao tiếp giữa **Frontend**, **Backend 2-B (API)*
 - **Swagger UI (tài liệu test tự động):** `http://127.0.0.1:8000/docs`
 - **Định dạng dữ liệu:** `application/json` (riêng upload ảnh minh chứng dùng `multipart/form-data`).
 - **Quy ước đặt tên trường:** `snake_case` xuyên suốt (`case_id`, `task_id`, `due_date`, `uploaded_by`, ...).
-- **Định dạng thời gian:** ISO-8601 (`YYYY-MM-DDTHH:MM:SS`, ví dụ `2026-11-26T17:00:00`).
+- **Định dạng ngày & thời gian:**
+  - `due_date`: `YYYY-MM-DD` (Python `datetime.date`).
+  - `created_at`, `updated_at`, `timestamp`: ISO-8601 (`YYYY-MM-DDTHH:MM:SSZ`).
 - **Nguyên tắc cốt lõi:**
-  1. Một vấn đề được theo dõi xuyên suốt qua một `case_id` duy nhất.
+  1. Một vấn đề được theo dõi xuyên suốt qua một `case_id` duy nhất do hệ thống sinh (`CASE-...`).
   2. AI Engine **không** tự ghi vào database — chỉ trả về JSON proposal.
-  3. Hệ thống chỉ lưu vào database và sinh `case_id` / `task_id` sau khi người dùng review, chỉnh sửa và gửi request xác nhận.
-  4. Nếu thiếu căn cứ về deadline, người phụ trách hoặc nguyên nhân, AI trả `null` và ghi tên trường vào `missing_fields` + `warnings` để người dùng xác nhận.
+  3. Hệ thống chỉ ghi vào database sau khi người dùng review và gửi request duyệt (`/api/cases/approve` hoặc `/api/cases/{case_id}/tasks/approve`).
+  4. Nếu thiếu căn cứ về deadline, người phụ trách, AI trả `null` và ghi tên trường vào `missing_fields` + `warnings`.
+  5. Đổi trạng thái Case/Task bắt buộc qua `workflow_service` với state machine nghiêm ngặt; không sửa trạng thái tùy tiện.
 
 ### Vòng đời trạng thái & Enum chuẩn
 - **CaseStatus (thứ tự chuyển trạng thái hợp lệ):**
   `OPEN` -> `IN_PROGRESS` -> `PENDING_VERIFICATION` -> `RESOLVED` -> `CLOSED`
 - **CasePriority:** `LOW` | `MEDIUM` | `HIGH` | `CRITICAL`
-- **TaskStatus:** `TODO` | `IN_PROGRESS` | `DONE` | `BLOCKED`
+- **TaskStatus:** `TODO` | `IN_PROGRESS` | `DONE` (không dùng `BLOCKED` trong DB)
+- **SourceType:** `COMPLAINT` | `CHAT` | `MEETING` | `FIELD_NOTE` | `OTHER`
 
 ---
 
@@ -56,16 +60,16 @@ Tài liệu thống nhất giao tiếp giữa **Frontend**, **Backend 2-B (API)*
 ### Bảng mã lỗi chuẩn
 | HTTP Status | `error.code` | Khi nào trả về |
 | :--- | :--- | :--- |
-| `422` | `VALIDATION_ERROR` | Thiếu trường bắt buộc, sai kiểu dữ liệu hoặc sai enum |
+| `422` | `VALIDATION_ERROR` | Pydantic validation: thiếu trường bắt buộc, sai kiểu dữ liệu |
+| `400` | `VALIDATION_ERROR` | Business logic validation từ Service (thiếu title, actor rỗng,...) |
 | `404` | `NOT_FOUND` | Không tìm thấy `case_id`, `task_id` hoặc `evidence_id` |
-| `400` | `INVALID_STATE_TRANSITION` | Chuyển trạng thái Case sai thứ tự luồng quy định |
-| `400` / `413` | `INVALID_FILE_UPLOAD` | File không thuộc định dạng JPG/PNG/WEBP hoặc vượt dung lượng cho phép |
-| `409` | `APPROVAL_REQUIRED` | Yêu cầu đóng Case khi chưa có bằng chứng hoặc chưa xác nhận kết quả |
-| `502` / `504` | `AI_PROCESSING_ERROR` | AI Engine trả JSON sai cấu trúc, lỗi kết nối hoặc timeout |
+| `400` | `INVALID_STATE_TRANSITION` | Chuyển trạng thái sai quy tắc state machine |
+| `409` | `CONFLICT` | Trùng trạng thái hoặc vi phạm ràng buộc nghiệp vụ |
+| `500` | `INTERNAL_SERVER_ERROR` | Lỗi máy chủ không dự kiến (thông báo an toàn, không lộ SQL/path) |
 
 ---
 
-## 3. Health Check (`backend/main.py`)
+## 3. Health Check
 
 ### `GET /health`
 - **Response (`200`):**
@@ -83,11 +87,9 @@ Tài liệu thống nhất giao tiếp giữa **Frontend**, **Backend 2-B (API)*
 ---
 
 ## 4. Nhóm AI Proposal (`backend/api/ai.py`)
-*Luồng: Frontend gửi raw text -> Backend 2-B gọi AI Engine (Người 1) -> kiểm tra JSON bằng `schemas/ai.py` -> trả proposal cho người dùng duyệt (chưa ghi DB).*
+*Luồng: Frontend gửi raw text -> AI Adapter/Engine trích xuất proposal JSON -> Trả frontend review (KHÔNG ghi DB).*
 
 ### `POST /api/ai/extract-case`
-Phân tích complaint để đề xuất tạo Case và các Task ban đầu.
-
 - **Request:**
 ```json
 {
@@ -101,93 +103,71 @@ Phân tích complaint để đề xuất tạo Case và các Task ban đầu.
   "success": true,
   "data": {
     "proposed_case": {
-      "title": "Lỗi đóng gói lô PKG-104",
-      "description": "Khách hàng phản ánh lô PKG-104 có 10 sản phẩm lỗi đóng gói.",
-      "category": "packaging_defect",
+      "title": "Khách hàng phản ánh lô PKG-104 có 10 sản phẩm bị lỗi đóng gói.",
+      "description": "Khách hàng phản ánh lô PKG-104 có 10 sản phẩm bị lỗi đóng gói.",
+      "category": "PACKAGING_DEFECT",
       "priority": "HIGH"
     },
     "proposed_tasks": [
       {
-        "title": "Kiểm tra máy đóng gói A cho lô PKG-104",
+        "title": "Kiểm tra và xác minh hiện trường: Khách hàng phản ánh lô PKG-104...",
         "assignee": "Lan",
         "due_date": null,
-        "action": "CREATE",
-        "target_task_id": null
+        "action": "CREATE"
       }
     ],
-    "missing_fields": ["due_date"]
+    "missing_fields": ["due_date"],
+    "warnings": [
+      "Chế độ Mock AI: Đề xuất chưa ghi vào cơ sở dữ liệu. Vui lòng kiểm tra và duyệt thông tin trước khi tạo Case.",
+      "Không có căn cứ về thời hạn (due_date) trong nội dung gốc, vui lòng nhập trước khi duyệt."
+    ]
   },
-  "warnings": [
-    "Không có căn cứ về thời hạn (due_date) trong nội dung gốc, vui lòng nhập trước khi duyệt."
-  ]
+  "warnings": [...]
 }
 ```
 
 ### `POST /api/ai/extract-tasks`
-Trích xuất đề xuất task mới hoặc cập nhật task cũ (P1) từ chat nội bộ, biên bản họp hoặc ghi chú hiện trường.
-
 - **Request:**
 ```json
 {
   "case_id": "CASE-104",
   "source_type": "meeting_transcript",
-  "raw_text": "Lan kiểm tra máy A xong trước 17h ngày 26/11 và chụp ảnh đầu hàn nhiệt nhé."
+  "raw_text": "Lan kiểm tra máy A xong trước ngày 2026-11-26 và chụp ảnh đầu hàn nhiệt nhé."
 }
 ```
-- **Response (`200`):** Trả về `proposed_tasks` (mỗi phần tử gồm `title`, `assignee`, `due_date`, `action`: `"CREATE"` | `"UPDATE"`, `target_task_id`), `missing_fields` và `warnings`.
+- **Response (`200`):** Trả về `AIExtractTasksProposal` chứa `proposed_tasks`, `missing_fields`, `warnings`.
 
 ### `POST /api/ai/draft-reply`
-Tạo tóm tắt kết quả xử lý và bản nháp phản hồi khách hàng dựa trên thông tin đã xác nhận.
-
-- **Request:**
-```json
-{
-  "case_id": "CASE-104"
-}
-```
-- **Response (`200`):**
-```json
-{
-  "success": true,
-  "data": {
-    "case_id": "CASE-104",
-    "resolution_summary": "Đã kiểm tra máy A, căn chỉnh đầu hàn nhiệt và thay thế 10 sản phẩm lỗi thuộc lô PKG-104.",
-    "draft_customer_reply": "Kính gửi Quý khách, chúng tôi đã kiểm tra và khắc phục sự cố đóng gói lô PKG-104..."
-  },
-  "warnings": []
-}
-```
-
-### `POST /api/ai/similar-cases` *(P1 — triển khai khi P0 ổn định)*
-Tìm các Case đã xử lý tương tự trong Operational Memory.
-
-- **Request:**
-```json
-{
-  "query_text": "Khách báo thùng hàng bị hở keo đóng gói ở dây chuyền A"
-}
-```
-- **Response (`200`):** Danh sách các Case tương tự (`case_id`, `title`, `resolution_summary`, `similarity_reason`).
+- **Request:** `{"case_id": "CASE-104"}`
+- **Response (`200`):** Trả về `resolution_summary` và `draft_customer_reply`.
 
 ---
 
-## 5. Nhóm Case (`backend/api/cases.py`)
-*Luồng: Nhận dữ liệu đã được người dùng duyệt -> gọi Workflow/DB Service (Người 2) -> trả JSON kèm `case_id`.*
+## 5. Nhóm Case & Approval (`backend/api/cases.py`)
 
-### `POST /api/cases`
-Tạo và lưu Case chính thức sau khi người dùng duyệt đề xuất AI.
+### `POST /api/cases/approve` *(P0 — Atomic create sau khi duyệt AI)*
+Tạo Case, Tasks, Source và ghi các Events tương ứng trong **một database transaction duy nhất**.
 
 - **Request:**
 ```json
 {
-  "title": "Lỗi đóng gói lô PKG-104",
-  "description": "Khách hàng phản ánh lô PKG-104 có 10 sản phẩm lỗi đóng gói.",
-  "category": "packaging_defect",
-  "priority": "HIGH",
-  "source": {
-    "source_type": "complaint",
-    "raw_text": "Khách hàng phản ánh lô PKG-104 có 10 sản phẩm lỗi đóng gói."
-  }
+  "actor": "Quản lý xưởng",
+  "reviewed_case": {
+    "title": "Lỗi đóng gói lô PKG-104",
+    "description": "Khách phản ánh 10 sản phẩm lỗi",
+    "category": "PACKAGING_DEFECT",
+    "priority": "HIGH"
+  },
+  "reviewed_tasks": [
+    {
+      "title": "Kiểm tra máy đóng gói A",
+      "description": "Kiểm tra thanh nhiệt",
+      "assignee": "Lan",
+      "due_date": "2026-11-27"
+    }
+  ],
+  "source_type": "COMPLAINT",
+  "source_content": "Lô PKG-104 có 10 sản phẩm bị lỗi đóng gói."
 }
 ```
 - **Response (`201`):**
@@ -195,154 +175,162 @@ Tạo và lưu Case chính thức sau khi người dùng duyệt đề xuất AI
 {
   "success": true,
   "data": {
-    "case_id": "CASE-104",
-    "title": "Lỗi đóng gói lô PKG-104",
-    "description": "Khách hàng phản ánh lô PKG-104 có 10 sản phẩm lỗi đóng gói.",
-    "category": "packaging_defect",
-    "priority": "HIGH",
-    "status": "OPEN",
-    "created_at": "2026-11-25T09:00:00"
+    "case": {
+      "case_id": "CASE-f2730623...",
+      "title": "Lỗi đóng gói lô PKG-104",
+      "description": "Khách phản ánh 10 sản phẩm lỗi",
+      "category": "PACKAGING_DEFECT",
+      "priority": "HIGH",
+      "status": "OPEN",
+      "created_at": "2026-11-25T11:45:00Z"
+    },
+    "tasks": [
+      {
+        "task_id": "TASK-c1b75932...",
+        "case_id": "CASE-f2730623...",
+        "title": "Kiểm tra máy đóng gói A",
+        "description": "Kiểm tra thanh nhiệt",
+        "assignee": "Lan",
+        "due_date": "2026-11-27",
+        "status": "TODO"
+      }
+    ],
+    "source": {
+      "source_id": "SRC-...",
+      "case_id": "CASE-...",
+      "source_type": "COMPLAINT",
+      "content": "Lô PKG-104 có 10 sản phẩm bị lỗi đóng gói."
+    },
+    "source_id": "SRC-...",
+    "events": [...]
   },
   "warnings": []
 }
 ```
 
+### `POST /api/cases/{case_id}/tasks/approve` *(P0 — Thêm task đã duyệt vào Case)*
+- **Request:**
+```json
+{
+  "actor": "Quản lý xưởng",
+  "source_type": "MEETING",
+  "source_content": "Lan kiểm tra máy A, Huy kiểm định 10 sản phẩm.",
+  "reviewed_tasks": [
+    {
+      "title": "Kiểm định 10 sản phẩm",
+      "description": null,
+      "assignee": "Huy",
+      "due_date": null
+    }
+  ]
+}
+```
+- **Response (`201`):** Trả về `case`, `tasks` mới thêm, `source`, `events`.
+
+### `POST /api/cases` *(Manual Case create)*
+Tạo Case thủ công không qua luồng AI proposal.
+- **Response (`201`):** Trả về Case vừa tạo.
+
 ### `GET /api/cases`
-Lấy danh sách Case cho Case Dashboard.
-- **Query params (tùy chọn):** `?status=OPEN&priority=HIGH`
-- **Response (`200`):** `{ "success": true, "data": { "items": [ ... ], "total": 1 }, "warnings": [] }`
+Danh sách Case. Query params: `?status=OPEN&priority=HIGH&limit=50&offset=0`.
 
 ### `GET /api/cases/{case_id}`
-Xem toàn bộ chi tiết 1 Case: thông tin Case, danh sách `tasks`, danh sách `evidences`, `resolution` và lịch sử hoạt động `events`.
+Chi tiết Case: `case`, `tasks`, `sources`, `evidences` (có `file_url` an toàn), `events`, `resolution`.
+
+### `PATCH /api/cases/{case_id}`
+Cập nhật thông tin Case (`title`, `description`, `category`, `priority`).
 
 ### `PATCH /api/cases/{case_id}/status`
-Chuyển trạng thái Case (kiểm tra hợp lệ theo luồng `OPEN -> IN_PROGRESS -> PENDING_VERIFICATION -> RESOLVED -> CLOSED`).
-
+Chuyển trạng thái Case theo luồng: `OPEN -> IN_PROGRESS -> PENDING_VERIFICATION -> RESOLVED -> CLOSED`.
+- Để chuyển sang `CLOSED`, bắt buộc `closure_confirmed: true`.
 - **Request:**
 ```json
 {
   "status": "IN_PROGRESS",
   "actor": "Quản lý xưởng",
-  "note": "Đã giao Lan kiểm tra máy A"
+  "closure_confirmed": false
 }
 ```
-- **Response (`200`):** Trả về `case_id`, `status` mới và `event` lịch sử vừa ghi.
 
 ### `POST /api/cases/{case_id}/resolve`
-Xác minh bằng chứng, chốt kết quả xử lý, lưu bản phản hồi khách hàng đã duyệt và chuyển trạng thái `RESOLVED` / `CLOSED`.
-
+Xác minh bằng chứng, chốt kết quả và chuyển sang `RESOLVED`.
+- Mặc định `close_case: false` (bước đóng Case cần xác nhận riêng của người dùng qua status CLOSED).
 - **Request:**
 ```json
 {
   "verified_by": "Quản lý xưởng",
-  "resolution_summary": "Đã căn chỉnh đầu hàn nhiệt máy A và đổi mới 10 sản phẩm lỗi.",
-  "approved_customer_reply": "Kính gửi Quý khách, chúng tôi đã hoàn tất khắc phục...",
-  "close_case": true
+  "resolution_summary": "Đã sửa máy và thay thế 10 sản phẩm.",
+  "approved_customer_reply": "Kính gửi Quý khách...",
+  "close_case": false
 }
 ```
-- **Response (`200`):** Trả về `case_id`, trạng thái sau khi xác nhận (`RESOLVED` hoặc `CLOSED`) và thông tin resolution đã lưu.
 
 ---
 
 ## 6. Nhóm Task (`backend/api/tasks.py`)
 
 ### `POST /api/tasks`
-Tạo Task đã được duyệt (bắt buộc gắn với một `case_id` hợp lệ).
-
+Tạo Task thủ công thuộc Case (`case_id` hợp lệ).
 - **Request:**
 ```json
 {
   "case_id": "CASE-104",
-  "title": "Kiểm tra máy đóng gói A cho lô PKG-104",
+  "title": "Kiểm tra máy đóng gói A",
   "description": "Kiểm tra cảm biến và đầu hàn nhiệt",
   "assignee": "Lan",
-  "due_date": "2026-11-26T17:00:00"
+  "due_date": "2026-11-26"
 }
 ```
-- **Response (`201`):**
-```json
-{
-  "success": true,
-  "data": {
-    "task_id": "TASK-001",
-    "case_id": "CASE-104",
-    "title": "Kiểm tra máy đóng gói A cho lô PKG-104",
-    "description": "Kiểm tra cảm biến và đầu hàn nhiệt",
-    "assignee": "Lan",
-    "due_date": "2026-11-26T17:00:00",
-    "status": "TODO"
-  },
-  "warnings": []
-}
-```
+- **Response (`201`):** Trả về thông tin Task với `status: "TODO"`.
 
 ### `GET /api/tasks`
-Lấy danh sách Task cho Task Board.
-- **Query params (tùy chọn):** `?case_id=CASE-104&status=TODO&assignee=Lan`
+Lấy danh sách Task. Query params: `?case_id=...&status=TODO&assignee=Lan&limit=50&offset=0`.
 
 ### `PATCH /api/tasks/{task_id}`
-Cập nhật một hoặc nhiều trường (`title`, `description`, `assignee`, `due_date`, `status`).
+Cập nhật thông tin Task (`title`, `description`, `assignee`, `due_date`). Không cho sửa `status` ở đây.
 
+### `PATCH /api/tasks/{task_id}/status`
+Chuyển trạng thái Task (`TODO -> IN_PROGRESS -> DONE`).
 - **Request:**
 ```json
 {
-  "status": "DONE"
+  "status": "IN_PROGRESS",
+  "actor": "Lan"
 }
 ```
-- **Response (`200`):** Trả về `task_id`, `case_id` và thông tin Task sau khi cập nhật.
 
 ---
 
-## 7. Nhóm Evidence & Field Update (`backend/api/evidence.py`)
+## 7. Nhóm Evidence (`backend/api/evidence.py`)
 
-### `POST /api/evidence`
-Nhân viên hiện trường gửi ghi chú và upload ảnh minh chứng (thân thiện với điện thoại).
-
+### `POST /api/cases/{case_id}/evidence` & `POST /api/evidence`
+Gửi ghi chú và/hoặc tải ảnh minh chứng từ hiện trường.
 - **Content-Type:** `multipart/form-data`
 - **Form fields:**
-  - `case_id` (`string`, bắt buộc)
-  - `task_id` (`string`, tùy chọn)
-  - `uploaded_by` (`string`, bắt buộc)
-  - `note` (`string`, tùy chọn)
-  - `file` (`file`, bắt buộc — JPG/PNG/WEBP, tối đa 5MB)
+  - `uploaded_by`: bắt buộc (chuỗi không rỗng, tối đa 120 ký tự)
+  - `task_id`: tùy chọn (phải thuộc `case_id`)
+  - `note`: tùy chọn (chuỗi ghi chú)
+  - `file`: tùy chọn (file ảnh JPG, PNG, WEBP, tối đa 5MB)
+  - *(Phải có ít nhất một trong `note` hoặc `file`)*
 - **Response (`201`):**
 ```json
 {
   "success": true,
   "data": {
-    "evidence_id": "EVI-001",
+    "evidence_id": "EVD-...",
     "case_id": "CASE-104",
     "task_id": "TASK-001",
     "uploaded_by": "Lan",
-    "note": "Đã căn chỉnh xong đầu hàn nhiệt máy A, chạy thử đạt chuẩn.",
-    "file_url": "/uploads/CASE-104_EVI-001.jpg",
-    "created_at": "2026-11-26T15:30:00"
+    "note": "Đã thay thế cảm biến và chạy thử đạt chuẩn.",
+    "file_url": "/api/evidence/file/EVD-...",
+    "created_at": "2026-11-25T11:45:00Z"
   },
   "warnings": []
 }
 ```
 
 ### `GET /api/cases/{case_id}/evidence`
-Lấy toàn bộ danh sách ảnh và ghi chú bằng chứng thuộc một `case_id`.
+Lấy danh sách bằng chứng gắn với Case.
 
----
-
-## 8. Ánh xạ luồng Demo chính (Case #104 — Packaging Defect)
-
-| Bước demo | Endpoint gọi | Kết quả mong đợi |
-| :--- | :--- | :--- |
-| 1. Nhập complaint lô PKG-104 | `POST /api/ai/extract-case` | Trả proposal Case + đề xuất task cho Lan |
-| 2. Duyệt tạo Case & Task | `POST /api/cases` -> `POST /api/tasks` | Sinh `CASE-104` (`OPEN`) và `TASK-001` (`TODO`) |
-| 3. Bắt đầu xử lý | `PATCH /api/cases/CASE-104/status` | Chuyển `OPEN` -> `IN_PROGRESS` |
-| 4. Hiện trường up ghi chú & ảnh | `POST /api/evidence` -> `PATCH /api/tasks/TASK-001` | Lưu ảnh + note, task -> `DONE`, Case -> `PENDING_VERIFICATION` |
-| 5. Tạo bản nháp phản hồi khách | `POST /api/ai/draft-reply` | Trả `resolution_summary` và `draft_customer_reply` |
-| 6. Duyệt phản hồi & đóng Case | `POST /api/cases/CASE-104/resolve` | Lưu resolution + reply đã duyệt, Case -> `CLOSED` |
-| 7. Tra cứu Operational Memory *(P1)* | `POST /api/ai/similar-cases` | Gợi ý lại `CASE-104` khi nhập complaint tương tự |
-
----
-
-## 9. Checklist chốt nhanh giữa 3 thành viên (D1)
-
-- [ ] **Người 1 (AI Engine):** Xác nhận tên hàm và output JSON từ `ai/engine.py` khớp với Mục 4 (`proposed_case`, `proposed_tasks`, `missing_fields`, `warnings`, `resolution_summary`, `draft_customer_reply`).
-- [ ] **Người 2 (DB & Workflow):** Xác nhận định dạng ID (`"CASE-104"` / `"TASK-001"` hay số nguyên) và danh sách hàm trong `backend/services/` (`case_service.py`, `task_service.py`, `workflow_service.py`, `approval_service.py`).
-- [ ] **Người 3 (API & Infra):** Duy trì chuẩn response & error messages theo Mục 2, cập nhật tài liệu ngay nếu có thay đổi schema.
+### `GET /api/evidence/file/{evidence_id}`
+Truy cập file ảnh minh chứng an toàn (ngăn path traversal, không trả đường dẫn filesystem nội bộ).

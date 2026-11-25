@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import date, datetime
 from typing import Any, Optional
 
 from fastapi import APIRouter, Depends, Query, status
@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 
 from backend.db.database import get_db
 from backend.models.case import Case
+from backend.schemas.approval import ApproveCaseRequest, ApproveTasksRequest
 from backend.schemas.case import (
     CaseCreate,
     CasePriority,
@@ -16,6 +17,7 @@ from backend.schemas.case import (
     CaseUpdate,
 )
 from backend.services import (
+    approval_service,
     case_detail_service,
     case_service,
     resolution_service,
@@ -28,7 +30,7 @@ router = APIRouter(prefix="/api/cases", tags=["Cases"])
 
 
 def _dt(value: Any) -> Optional[str]:
-    if isinstance(value, datetime):
+    if isinstance(value, (datetime, date)):
         return value.isoformat()
     return value
 
@@ -72,13 +74,19 @@ def _serialize_task(task: Any) -> dict:
 
 
 def _serialize_evidence(evi: Any) -> dict:
+    file_url = None
+    if getattr(evi, "file_path", None):
+        file_url = f"/api/evidence/file/{evi.id}"
+    elif getattr(evi, "file_url", None):
+        file_url = evi.file_url
+
     return {
         "evidence_id": evi.id,
         "case_id": evi.case_id,
         "task_id": getattr(evi, "task_id", None),
         "uploaded_by": getattr(evi, "uploaded_by", None),
         "note": getattr(evi, "note", None),
-        "file_url": getattr(evi, "file_url", None) or getattr(evi, "file_path", None),
+        "file_url": file_url,
         "created_at": _dt(getattr(evi, "uploaded_at", None) or getattr(evi, "created_at", None)),
     }
 
@@ -167,6 +175,106 @@ def list_cases(
         "data": {
             "items": items,
             "total": len(items),
+        },
+        "warnings": [],
+    }
+
+
+@router.post("/approve", status_code=status.HTTP_201_CREATED)
+def approve_case(payload: ApproveCaseRequest, db: Session = Depends(get_db)):
+    reviewed_case_dict = {
+        "title": payload.reviewed_case.title,
+        "description": payload.reviewed_case.description,
+        "category": payload.reviewed_case.category,
+        "priority": payload.reviewed_case.priority.value,
+    }
+    reviewed_tasks_list = [
+        {
+            "title": t.title,
+            "description": t.description,
+            "assignee": t.assignee,
+            "due_date": t.due_date,
+        }
+        for t in payload.reviewed_tasks
+    ]
+
+    try:
+        result = approval_service.apply_approved_case(
+            db,
+            reviewed_case=reviewed_case_dict,
+            reviewed_tasks=reviewed_tasks_list,
+            source_type=payload.source_type,
+            source_content=payload.source_content,
+            actor=payload.actor,
+        )
+        db.commit()
+        db.refresh(result["case"])
+        db.refresh(result["source"])
+        for task in result["tasks"]:
+            db.refresh(task)
+        for evt in result["events"]:
+            db.refresh(evt)
+    except Exception:
+        db.rollback()
+        raise
+
+    return {
+        "success": True,
+        "data": {
+            "case": _serialize_case(result["case"]),
+            "tasks": [_serialize_task(t) for t in result["tasks"]],
+            "source": _serialize_source(result["source"]),
+            "source_id": result["source"].id,
+            "events": [_serialize_event(e) for e in result["events"]],
+        },
+        "warnings": [],
+    }
+
+
+@router.post("/{case_id}/tasks/approve", status_code=status.HTTP_201_CREATED)
+def approve_tasks(
+    case_id: str,
+    payload: ApproveTasksRequest,
+    db: Session = Depends(get_db),
+):
+    reviewed_tasks_list = [
+        {
+            "title": t.title,
+            "description": t.description,
+            "assignee": t.assignee,
+            "due_date": t.due_date,
+        }
+        for t in payload.reviewed_tasks
+    ]
+
+    try:
+        result = approval_service.apply_approved_tasks(
+            db,
+            case_id=case_id,
+            reviewed_tasks=reviewed_tasks_list,
+            source_type=payload.source_type,
+            source_content=payload.source_content,
+            actor=payload.actor,
+        )
+        db.commit()
+        db.refresh(result["case"])
+        db.refresh(result["source"])
+        for task in result["tasks"]:
+            db.refresh(task)
+        for evt in result["events"]:
+            db.refresh(evt)
+    except Exception:
+        db.rollback()
+        raise
+
+    return {
+        "success": True,
+        "data": {
+            "case": _serialize_case(result["case"]),
+            "tasks": [_serialize_task(t) for t in result["tasks"]],
+            "source": _serialize_source(result["source"]),
+            "source_id": result["source"].id,
+            "events": [_serialize_event(e) for e in result["events"]],
         },
         "warnings": [],
     }

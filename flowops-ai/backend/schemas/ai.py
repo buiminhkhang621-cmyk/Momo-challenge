@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import date
 from typing import Literal, Optional
 
 from pydantic import BaseModel, Field
@@ -37,13 +37,20 @@ class ProposedCase(BaseModel):
 class ProposedTask(BaseModel):
     title: str = Field(..., min_length=1)
     assignee: Optional[str] = None
-    due_date: Optional[datetime] = None
-    action: Literal["CREATE", "UPDATE"] = "CREATE"
+    due_date: Optional[date] = None
+    action: Literal["CREATE"] = "CREATE"
     target_task_id: Optional[str] = None
 
 
 class AIExtractCaseProposal(BaseModel):
     proposed_case: ProposedCase
+    proposed_tasks: list[ProposedTask] = Field(default_factory=list)
+    missing_fields: list[str] = Field(default_factory=list)
+    warnings: list[str] = Field(default_factory=list)
+
+
+class AIExtractTasksProposal(BaseModel):
+    case_id: str
     proposed_tasks: list[ProposedTask] = Field(default_factory=list)
     missing_fields: list[str] = Field(default_factory=list)
     warnings: list[str] = Field(default_factory=list)

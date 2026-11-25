@@ -59,7 +59,7 @@ class CaseResolveRequest(BaseModel):
     verified_by: str = Field(..., min_length=1, max_length=120)
     resolution_summary: str = Field(..., min_length=1, max_length=10000)
     approved_customer_reply: Optional[str] = Field(default=None, max_length=10000)
-    close_case: bool = True
+    close_case: bool = False
 
 
 class CaseResponse(BaseModel):
