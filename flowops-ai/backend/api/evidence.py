@@ -97,7 +97,7 @@ def _handle_evidence_upload(
                 f"Định dạng file {ext} không được hỗ trợ. Chỉ chấp nhận .jpg, .jpeg, .png, .webp"
             )
 
-        content = file.file.read()
+        content = file.file.read(MAX_FILE_SIZE_BYTES + 1)
         _validate_image_bytes(content, ext, file.content_type)
 
         upload_dir_path = Path(settings.upload_dir)
@@ -210,15 +210,20 @@ def get_evidence_file(evidence_id: str, db: Session = Depends(get_db)):
     if evidence is None or not evidence.file_path:
         raise NotFoundError("Không tìm thấy file bằng chứng")
 
-    file_path = Path(evidence.file_path)
-    if not file_path.is_absolute():
-        file_path = Path.cwd() / file_path
+    upload_root = Path(settings.upload_dir).resolve()
+    raw_path = Path(evidence.file_path)
 
-    if not file_path.exists() or not file_path.is_file():
-        alt_path = Path(settings.upload_dir) / Path(evidence.file_path).name
-        if alt_path.exists() and alt_path.is_file():
-            file_path = alt_path
-        else:
-            raise NotFoundError("File bằng chứng không tồn tại trên hệ thống lưu trữ")
+    if raw_path.is_absolute():
+        candidate = raw_path.resolve()
+    elif len(raw_path.parts) == 1:
+        candidate = (upload_root / raw_path.name).resolve()
+    else:
+        candidate = (Path.cwd() / raw_path).resolve()
 
-    return FileResponse(path=file_path)
+    if not candidate.is_relative_to(upload_root):
+        raise ServiceValidationError("Đường dẫn file bằng chứng không hợp lệ")
+
+    if not candidate.exists() or not candidate.is_file():
+        raise NotFoundError("File bằng chứng không tồn tại trên hệ thống lưu trữ")
+
+    return FileResponse(path=candidate)

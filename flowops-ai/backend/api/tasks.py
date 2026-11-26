@@ -91,6 +91,7 @@ def list_tasks(
     if assignee is not None:
         query = query.filter(Task.assignee == assignee)
 
+    total=query.count()
     tasks = query.order_by(Task.created_at.desc(), Task.id.desc()).offset(offset).limit(limit).all()
     items = [_serialize_task(t) for t in tasks]
     return {
