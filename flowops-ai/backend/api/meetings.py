@@ -1,0 +1,282 @@
+import uuid
+from datetime import date
+from pathlib import Path
+from typing import Any, Dict, List, Optional
+
+from fastapi import APIRouter, Depends, File, Form, UploadFile
+from pydantic import BaseModel, Field
+from sqlalchemy.orm import Session
+
+from ai.config import get_ai_config
+from ai.engine import FlowOpsAIEngine
+from backend.config import settings
+from backend.db.database import get_db
+from backend.integrations.ai_router import ai_router
+from backend.integrations.asr_adapter import (
+    LABEL_AI_READ_ONLY,
+    LABEL_HUMAN_REQUIRED,
+    LABEL_NEEDS_CLARIFICATION,
+    classify_task_routing,
+    resolve_relative_deadline,
+    transcribe_meeting_input,
+)
+from backend.integrations.mock_ai import mock_extract_case
+from backend.models.case import Case
+from backend.services.errors import ServiceValidationError
+
+router = APIRouter(prefix="/api/meetings", tags=["Meetings & ASR"])
+
+ALLOWED_AUDIO_EXTENSIONS = {".wav", ".mp3", ".m4a", ".mp4"}
+MAX_AUDIO_SIZE_BYTES = 25 * 1024 * 1024  # 25 MB
+
+
+def _parse_meeting_date(raw: Optional[str]) -> date:
+    if not raw or not raw.strip():
+        return date.today()
+    try:
+        return date.fromisoformat(raw.strip())
+    except ValueError as exc:
+        raise ServiceValidationError(
+            "meeting_date không đúng định dạng YYYY-MM-DD (ví dụ: 2026-11-28)"
+        ) from exc
+
+
+def _validate_audio_bytes(content: bytes, ext: str) -> None:
+    if len(content) == 0:
+        raise ServiceValidationError("File âm thanh rỗng")
+    if len(content) > MAX_AUDIO_SIZE_BYTES:
+        raise ServiceValidationError("Dung lượng file âm thanh vượt quá giới hạn tối đa 25MB")
+
+    if ext == ".wav":
+        if not (len(content) >= 12 and content[:4] == b"RIFF" and content[8:12] == b"WAVE"):
+            raise ServiceValidationError("Nội dung file không đúng định dạng WAV")
+    elif ext == ".mp3":
+        is_id3 = content.startswith(b"ID3")
+        is_frame_sync = len(content) >= 2 and content[0] == 0xFF and (content[1] & 0xE0) == 0xE0
+        if not (is_id3 or is_frame_sync):
+            raise ServiceValidationError("Nội dung file không đúng định dạng MP3")
+    elif ext in {".m4a", ".mp4"}:
+        if not (len(content) >= 12 and content[4:8] == b"ftyp"):
+            raise ServiceValidationError(f"Nội dung file không đúng định dạng {ext.upper()}")
+    else:
+        raise ServiceValidationError(f"Phần mở rộng âm thanh không được hỗ trợ: {ext}")
+
+
+def _find_similar_cases_in_db(db: Session, query_text: str, top_k: int = 3) -> List[Dict[str, Any]]:
+    """Tìm nhanh Case đã có trong ngân hàng Case để phục vụ Task Routing (phần dễ làm trước)."""
+    tokens = {w.lower() for w in query_text.split() if len(w) >= 3}
+    if not tokens:
+        return []
+
+    cases = db.query(Case).order_by(Case.created_at.desc()).limit(100).all()
+    scored: List[Dict[str, Any]] = []
+    for c in cases:
+        haystack = f"{c.title or ''} {c.description or ''} {c.category or ''}".lower()
+        matched = sorted(t for t in tokens if t in haystack)
+        if not matched:
+            continue
+        score = round(len(matched) / max(len(tokens), 1), 3)
+        scored.append(
+            {
+                "case_id": c.id,
+                "title": c.title,
+                "status": str(c.status),
+                "priority": str(c.priority),
+                "match_score": score,
+                "matched_keywords": matched[:8],
+            }
+        )
+    scored.sort(key=lambda item: item["match_score"], reverse=True)
+    return scored[:top_k]
+
+
+def _extract_proposals_for_meeting(
+    transcript: str,
+    meeting_date: date,
+    model_override: Optional[str] = None,
+) -> tuple[Dict[str, Any], List[str], Dict[str, Any]]:
+    def _fallback() -> Dict[str, Any]:
+        proposal = mock_extract_case(source_type="meeting_transcript", raw_text=transcript)
+        return proposal.model_dump(mode="json")
+
+    def _primary() -> Dict[str, Any]:
+        if not get_ai_config().is_gemini_ready:
+            return _fallback()
+        engine = FlowOpsAIEngine()
+        out = engine.propose_case_for_backend(
+            "meeting_transcript",
+            transcript,
+            reference_date=meeting_date,
+        )
+        return out["proposal"]
+
+    return ai_router.execute(
+        skill="task_routing",
+        primary_fn=_primary,
+        fallback_fn=_fallback,
+        model_override=model_override,
+    )
+
+
+@router.post("/analyze")
+def analyze_meeting_record(
+    meeting_date: Optional[str] = Form(default=None),
+    transcript: Optional[str] = Form(default=None),
+    case_id: Optional[str] = Form(default=None),
+    model_override: Optional[str] = Form(default=None),
+    file: Optional[UploadFile] = File(default=None),
+    db: Session = Depends(get_db),
+):
+    """
+    Endpoint chính cho luồng cuộc họp:
+    1. Nhận file audio (.wav/.mp3/.m4a/.mp4) hoặc transcript + ngày họp.
+    2. Chạy ASR (Whisper của Người 1 hoặc fallback) -> transcript có timestamps.
+    3. Tra cứu nhanh ngân hàng Case có sẵn (phần dễ) + trích xuất Case/Task proposals.
+    4. Gắn nhãn Task Routing: AI_READ_ONLY / HUMAN_REQUIRED / NEEDS_CLARIFICATION.
+    5. Không tự ghi DB; trả proposal để duyệt qua /api/cases/approve.
+    """
+    parsed_date = _parse_meeting_date(meeting_date)
+    clean_transcript = (transcript or "").strip() or None
+    has_file = file is not None and bool(getattr(file, "filename", None)) and file.filename.strip() != ""
+
+    if not has_file and not clean_transcript:
+        raise ServiceValidationError("Cần cung cấp ít nhất file âm thanh (.wav/.mp3/.m4a/.mp4) hoặc transcript")
+
+    saved_audio_path: Optional[Path] = None
+    audio_meta: Optional[Dict[str, Any]] = None
+
+    if has_file:
+        raw_name = file.filename.strip()
+        ext = Path(raw_name).suffix.lower()
+        if ext not in ALLOWED_AUDIO_EXTENSIONS:
+            raise ServiceValidationError(
+                f"Định dạng âm thanh '{ext}' không được hỗ trợ. Chỉ chấp nhận .wav, .mp3, .m4a, .mp4"
+            )
+        content = file.file.read(MAX_AUDIO_SIZE_BYTES + 1)
+        _validate_audio_bytes(content, ext)
+
+        audio_dir = Path(settings.upload_dir) / "audio"
+        audio_dir.mkdir(parents=True, exist_ok=True)
+        audio_id = f"AUD-{uuid.uuid4().hex[:12]}"
+        saved_audio_path = audio_dir / f"{audio_id}{ext}"
+        saved_audio_path.write_bytes(content)
+        audio_meta = {
+            "audio_id": audio_id,
+            "original_filename": raw_name,
+            "extension": ext,
+            "size_bytes": len(content),
+        }
+
+    # Bước 1: ASR qua Safe Router
+    asr_result, asr_router_warnings, asr_meta = ai_router.execute(
+        skill="asr_meeting",
+        primary_fn=lambda: transcribe_meeting_input(
+            audio_path=saved_audio_path,
+            transcript_text=clean_transcript,
+            meeting_date=parsed_date,
+        ),
+        fallback_fn=lambda: transcribe_meeting_input(
+            audio_path=None,
+            transcript_text=clean_transcript or f"Cuộc họp ngày {parsed_date.isoformat()}",
+            meeting_date=parsed_date,
+        ),
+    )
+
+    full_transcript, truncate_warnings = ai_router.sanitize_input(
+        "task_routing", asr_result["transcript"]
+    )
+
+    # Bước 2: Tìm Case tương tự có sẵn trong DB ("làm phần dễ trước")
+    similar_cases = _find_similar_cases_in_db(db, full_transcript, top_k=3)
+    has_similar = len(similar_cases) > 0 and similar_cases[0]["match_score"] >= 0.35
+
+    # Bước 3: Trích xuất Case & Tasks qua Safe Router
+    proposal_data, route_warnings, route_meta = _extract_proposals_for_meeting(
+        transcript=full_transcript,
+        meeting_date=parsed_date,
+        model_override=model_override,
+    )
+
+    # Bước 4: Bổ sung deadline tương đối + gắn nhãn Task Routing chuẩn
+    inferred_deadline = resolve_relative_deadline(full_transcript, parsed_date)
+    routed_tasks: List[Dict[str, Any]] = []
+    for raw_task in proposal_data.get("proposed_tasks", []):
+        task_copy = dict(raw_task)
+        if not task_copy.get("due_date") and inferred_deadline:
+            task_copy["due_date"] = inferred_deadline
+        routed_tasks.append(
+            classify_task_routing(task_copy, has_similar_existing_case=has_similar)
+        )
+
+    labels_summary = {
+        LABEL_AI_READ_ONLY: sum(1 for t in routed_tasks if t["routing_label"] == LABEL_AI_READ_ONLY),
+        LABEL_HUMAN_REQUIRED: sum(1 for t in routed_tasks if t["routing_label"] == LABEL_HUMAN_REQUIRED),
+        LABEL_NEEDS_CLARIFICATION: sum(
+            1 for t in routed_tasks if t["routing_label"] == LABEL_NEEDS_CLARIFICATION
+        ),
+    }
+
+    all_warnings = (
+        list(asr_result.get("warnings") or [])
+        + asr_router_warnings
+        + truncate_warnings
+        + route_warnings
+        + list(proposal_data.get("warnings") or [])
+    )
+
+    return {
+        "success": True,
+        "data": {
+            "meeting_date": parsed_date.isoformat(),
+            "case_id": case_id,
+            "audio": audio_meta,
+            "transcript": full_transcript,
+            "transcript_segments": asr_result.get("segments", []),
+            "similar_existing_cases": similar_cases,
+            "routing_recommendation": (
+                "ATTACH_OR_REVIEW_EXISTING_CASE" if has_similar else "CREATE_NEW_CASE_AFTER_APPROVAL"
+            ),
+            "proposed_case": proposal_data.get("proposed_case"),
+            "proposed_tasks": routed_tasks,
+            "routing_summary": labels_summary,
+            "requires_human_approval": True,
+        },
+        "warnings": all_warnings,
+        "meta": {
+            "asr": {**asr_meta, "provider": asr_result.get("asr_provider")},
+            "routing": route_meta,
+        },
+    }
+
+
+class TaskClassifyItem(BaseModel):
+    title: str = Field(..., min_length=1)
+    description: Optional[str] = None
+    assignee: Optional[str] = None
+    due_date: Optional[str] = None
+
+
+class ClassifyTasksRequest(BaseModel):
+    tasks: List[TaskClassifyItem] = Field(..., min_length=1)
+    has_similar_existing_case: bool = False
+
+
+@router.post("/classify-tasks")
+def classify_tasks_endpoint(payload: ClassifyTasksRequest):
+    """Skill chuyên dụng: gắn nhãn AI_READ_ONLY / HUMAN_REQUIRED / NEEDS_CLARIFICATION."""
+    classified = [
+        classify_task_routing(
+            item.model_dump(),
+            has_similar_existing_case=payload.has_similar_existing_case,
+        )
+        for item in payload.tasks
+    ]
+    return {
+        "success": True,
+        "data": {
+            "items": classified,
+            "labels": [item["routing_label"] for item in classified],
+        },
+        "warnings": [],
+        "meta": {"skill": "task_routing", "routed_mode": "primary"},
+    }

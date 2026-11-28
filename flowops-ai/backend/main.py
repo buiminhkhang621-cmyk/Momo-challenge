@@ -9,6 +9,8 @@ from backend.api.ai import router as ai_router
 from backend.api.cases import router as cases_router
 from backend.api.evidence import router as evidence_router
 from backend.api.tasks import router as tasks_router
+from backend.api.meetings import router as meetings_router
+from backend.api.operations import router as operations_router
 from backend.config import settings
 from backend.services.errors import ConflictError, NotFoundError, ServiceValidationError
 from backend.services.workflow_service import InvalidStateTransition
@@ -128,7 +130,8 @@ app.include_router(cases_router)
 app.include_router(tasks_router)
 app.include_router(evidence_router)
 app.include_router(ai_router)
-
+app.include_router(meetings_router)
+app.include_router(operations_router)
 
 @app.get("/health")
 def health_check():

@@ -98,7 +98,7 @@ def list_tasks(
         "success": True,
         "data": {
             "items": items,
-            "total": len(items),
+            "total": total,
         },
         "warnings": [],
     }

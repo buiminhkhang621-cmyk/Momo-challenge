@@ -694,7 +694,310 @@ class TestAPIIntegration(unittest.TestCase):
         )
         self.assertEqual(res_reply.status_code, 200)
         self.assertIn("draft_customer_reply", res_reply.json()["data"])
+    # 18. AI P1 endpoints (similar-cases, match-task, analyze-field) & no DB write
+    def test_18_ai_p1_endpoints_and_no_db_write(self):
+        appr_res = self.client.post(
+            "/api/cases/approve",
+            json={
+                "actor": "Leader",
+                "reviewed_case": {"title": "Lỗi máy đóng gói A", "description": "Rách thùng"},
+                "reviewed_tasks": [{"title": "Kiểm tra thanh nhiệt máy A", "assignee": "Lan"}],
+                "source_type": "COMPLAINT",
+                "source_content": "Lô hàng bị rách 5 thùng carton.",
+            },
+        )
+        case_id = appr_res.json()["data"]["case"]["case_id"]
+        task_id = appr_res.json()["data"]["tasks"][0]["task_id"]
 
+        cases_before = len(self.db.execute(select(Case)).scalars().all())
+        tasks_before = len(self.db.execute(select(Task)).scalars().all())
 
+        # similar-cases (mock mode)
+        res_sim = self.client.post(
+            "/api/ai/similar-cases",
+            json={"query_text": "Thùng carton bị rách ở máy đóng gói"},
+        )
+        self.assertEqual(res_sim.status_code, 200)
+        self.assertTrue(res_sim.json()["success"])
+        self.assertIsInstance(res_sim.json()["data"]["similar_cases"], list)
+
+        # match-task với case_id không tồn tại -> 404 NOT_FOUND
+        res_match_404 = self.client.post(
+            "/api/ai/match-task",
+            json={"case_id": "CASE-NONEXISTENT", "update_text": "Đã kiểm tra xong máy A"},
+        )
+        self.assertEqual(res_match_404.status_code, 404)
+        self.assertEqual(res_match_404.json()["error"]["code"], "NOT_FOUND")
+
+        # match-task với case_id hợp lệ -> 200
+        res_match_ok = self.client.post(
+            "/api/ai/match-task",
+            json={"case_id": case_id, "update_text": "Lan đã kiểm tra thanh nhiệt máy A xong"},
+        )
+        self.assertEqual(res_match_ok.status_code, 200)
+        self.assertTrue(res_match_ok.json()["success"])
+
+        # analyze-field -> 200
+        res_field = self.client.post(
+            "/api/ai/analyze-field",
+            json={
+                "case_id": case_id,
+                "task_id": task_id,
+                "note": "Đã thay cảm biến nhiệt và chạy thử 20 phút",
+                "has_image_evidence": True,
+            },
+        )
+        self.assertEqual(res_field.status_code, 200)
+        self.assertTrue(res_field.json()["success"])
+
+        # Xác nhận AI không tự ghi DB
+        self.assertEqual(cases_before, len(self.db.execute(select(Case)).scalars().all()))
+        self.assertEqual(tasks_before, len(self.db.execute(select(Task)).scalars().all()))
+
+    # 19. LLM failure handling (timeout, bad JSON, connection error -> graceful fallback)
+    def test_19_ai_llm_failure_graceful_fallback(self):
+        from unittest.mock import patch
+
+        appr_res = self.client.post(
+            "/api/cases/approve",
+            json={
+                "actor": "Leader",
+                "reviewed_case": {"title": "Fallback Case", "description": "Desc"},
+                "reviewed_tasks": [{"title": "Inspect line A", "assignee": "Lan"}],
+                "source_type": "COMPLAINT",
+                "source_content": "Raw complaint",
+            },
+        )
+        case_id = appr_res.json()["data"]["case"]["case_id"]
+        task_id = appr_res.json()["data"]["tasks"][0]["task_id"]
+
+        with (
+            patch("backend.api.ai._real_ai_enabled", return_value=True),
+            patch("backend.api.ai._engine") as mock_engine_factory,
+        ):
+            eng = mock_engine_factory.return_value
+
+            # Timeout trên extract-case
+            eng.propose_case_for_backend.side_effect = TimeoutError("Gemini request timed out")
+            r1 = self.client.post(
+                "/api/ai/extract-case",
+                json={"source_type": "complaint", "raw_text": "Lô PKG-200 bị lỗi đóng gói 5 thùng."},
+            )
+            self.assertEqual(r1.status_code, 200)
+            self.assertEqual(r1.json()["meta"]["mode"], "fallback")
+            self.assertIn("timeout", r1.json()["warnings"][0].lower())
+
+            # JSON/schema lỗi trên extract-tasks
+            eng.propose_tasks_for_backend.side_effect = ValueError("Invalid JSON from LLM")
+            r2 = self.client.post(
+                "/api/ai/extract-tasks",
+                json={
+                    "case_id": case_id,
+                    "source_type": "meeting_transcript",
+                    "raw_text": "Lan kiểm tra máy đóng gói A trước 17h.",
+                },
+            )
+            self.assertEqual(r2.status_code, 200)
+            self.assertEqual(r2.json()["meta"]["mode"], "fallback")
+            self.assertIn("định dạng", r2.json()["warnings"][0].lower())
+
+            # Lỗi kết nối trên draft-reply
+            eng.propose_draft_reply_for_backend.side_effect = ConnectionError("Network unreachable")
+            r3 = self.client.post("/api/ai/draft-reply", json={"case_id": case_id})
+            self.assertEqual(r3.status_code, 200)
+            self.assertEqual(r3.json()["meta"]["mode"], "fallback")
+            self.assertIn("kết nối", r3.json()["warnings"][0].lower())
+
+            # Lỗi kết nối trên similar-cases
+            eng.propose_similar_cases_for_backend.side_effect = RuntimeError("Upstream 503")
+            r4 = self.client.post(
+                "/api/ai/similar-cases",
+                json={"query_text": "Máy đóng gói bị kẹt băng chuyền"},
+            )
+            self.assertEqual(r4.status_code, 200)
+            self.assertEqual(r4.json()["meta"]["mode"], "fallback")
+            self.assertEqual(r4.json()["data"]["similar_cases"], [])
+
+            # Timeout trên match-task
+            eng.match_existing_task.side_effect = TimeoutError("Timeout")
+            r5 = self.client.post(
+                "/api/ai/match-task",
+                json={"case_id": case_id, "update_text": "Đã kiểm tra xong dây chuyền A"},
+            )
+            self.assertEqual(r5.status_code, 200)
+            self.assertEqual(r5.json()["meta"]["mode"], "fallback")
+            self.assertEqual(r5.json()["data"]["action"], "CREATE")
+
+            # Lỗi định dạng trên analyze-field
+            eng.analyze_field_update.side_effect = ValueError("Bad JSON")
+            r6 = self.client.post(
+                "/api/ai/analyze-field",
+                json={
+                    "case_id": case_id,
+                    "task_id": task_id,
+                    "note": "Đã siết lại ốc đầu hàn nhiệt",
+                    "has_image_evidence": False,
+                },
+            )
+            self.assertEqual(r6.status_code, 200)
+            self.assertEqual(r6.json()["meta"]["mode"], "fallback")
+            self.assertTrue(r6.json()["data"]["needs_more_evidence"])
+
+    # 20. Tasks pagination total count uses SQL COUNT
+    def test_20_tasks_pagination_total_count(self):
+        appr_res = self.client.post(
+            "/api/cases/approve",
+            json={
+                "actor": "Leader",
+                "reviewed_case": {"title": "Pagination Case", "description": "D"},
+                "reviewed_tasks": [
+                    {"title": "Task 1", "assignee": "Lan"},
+                    {"title": "Task 2", "assignee": "Lan"},
+                    {"title": "Task 3", "assignee": "Huy"},
+                ],
+                "source_type": "COMPLAINT",
+                "source_content": "Complaint",
+            },
+        )
+        case_id = appr_res.json()["data"]["case"]["case_id"]
+
+        res = self.client.get(f"/api/tasks?case_id={case_id}&limit=2&offset=0")
+        self.assertEqual(res.status_code, 200)
+        data = res.json()["data"]
+        self.assertEqual(len(data["items"]), 2)
+        self.assertEqual(data["total"], 3)
+
+    # 21. Path traversal blocked on evidence file download
+    def test_21_evidence_path_traversal_blocked(self):
+        appr_res = self.client.post(
+            "/api/cases/approve",
+            json={
+                "actor": "Leader",
+                "reviewed_case": {"title": "Security Case", "description": "D"},
+                "reviewed_tasks": [{"title": "T1"}],
+                "source_type": "COMPLAINT",
+                "source_content": "Complaint",
+            },
+        )
+        case_id = appr_res.json()["data"]["case"]["case_id"]
+        self.client.patch(
+            f"/api/cases/{case_id}/status",
+            json={"status": "IN_PROGRESS", "actor": "Leader"},
+        )
+
+        jpeg_bytes = b"\xff\xd8\xff\xe0\x00\x10JFIF\x00\x01\x01\x01\x00`\x00`\x00\x00\xff\xdb"
+        up_res = self.client.post(
+            f"/api/cases/{case_id}/evidence",
+            data={"uploaded_by": "Lan", "note": "Valid upload"},
+            files={"file": ("ok.jpg", io.BytesIO(jpeg_bytes), "image/jpeg")},
+        )
+        self.assertEqual(up_res.status_code, 201)
+        evidence_id = up_res.json()["data"]["evidence_id"]
+
+        # Giả lập đường dẫn bị sửa leo ra ngoài thư mục uploads
+        ev = self.db.get(Evidence, evidence_id)
+        ev.file_path = "../../.env"
+        self.db.commit()
+
+        bad_get = self.client.get(f"/api/evidence/file/{evidence_id}")
+        self.assertEqual(bad_get.status_code, 400)
+        self.assertEqual(bad_get.json()["error"]["code"], "VALIDATION_ERROR")
+
+    # 22. D5 Field Update end-to-end flow (analyze -> upload -> case detail -> download)
+    def test_22_field_update_end_to_end(self):
+        appr_res = self.client.post(
+            "/api/cases/approve",
+            json={
+                "actor": "Quản lý xưởng",
+                "reviewed_case": {"title": "Lỗi băng chuyền B", "description": "Chạy lệch nhịp"},
+                "reviewed_tasks": [{"title": "Căn chỉnh băng chuyền B", "assignee": "Huy"}],
+                "source_type": "COMPLAINT",
+                "source_content": "Băng chuyền B lệch nhịp làm móp thùng.",
+            },
+        )
+        case_id = appr_res.json()["data"]["case"]["case_id"]
+        task_id = appr_res.json()["data"]["tasks"][0]["task_id"]
+
+        self.client.patch(
+            f"/api/cases/{case_id}/status",
+            json={"status": "IN_PROGRESS", "actor": "Quản lý xưởng"},
+        )
+
+        # 1. Kỹ thuật viên kiểm tra ghi chú hiện trường trước khi gửi
+        analyze_res = self.client.post(
+            "/api/ai/analyze-field",
+            json={
+                "case_id": case_id,
+                "task_id": task_id,
+                "note": "Đã căn chỉnh trục kéo băng chuyền B và chạy thử ổn định.",
+                "has_image_evidence": True,
+            },
+        )
+        self.assertEqual(analyze_res.status_code, 200)
+        self.assertTrue(analyze_res.json()["success"])
+
+        # 2. Gửi ghi chú hiện trường kèm ảnh PNG hợp lệ
+        png_bytes = b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01"
+        upload_res = self.client.post(
+            f"/api/cases/{case_id}/evidence",
+            data={
+                "uploaded_by": "Huy",
+                "task_id": task_id,
+                "note": "Đã căn chỉnh trục kéo băng chuyền B và chạy thử ổn định.",
+            },
+            files={"file": ("field_b.png", io.BytesIO(png_bytes), "image/png")},
+        )
+        self.assertEqual(upload_res.status_code, 201)
+        evi_data = upload_res.json()["data"]
+        self.assertEqual(evi_data["task_id"], task_id)
+        self.assertTrue(evi_data["file_url"].startswith("/api/evidence/file/"))
+
+        # 3. Kiểm tra danh sách evidence & chi tiết Case đồng bộ
+        list_res = self.client.get(f"/api/cases/{case_id}/evidence?task_id={task_id}")
+        self.assertEqual(list_res.status_code, 200)
+        self.assertEqual(list_res.json()["data"]["total"], 1)
+
+        detail_res = self.client.get(f"/api/cases/{case_id}")
+        self.assertEqual(detail_res.status_code, 200)
+        self.assertEqual(len(detail_res.json()["data"]["evidences"]), 1)
+
+        # 4. Tải lại ảnh minh chứng
+        dl_res = self.client.get(evi_data["file_url"])
+        self.assertEqual(dl_res.status_code, 200)
+        self.assertEqual(dl_res.content, png_bytes)
+    # 23. Cases SQL filter by priority + pagination total count
+    def test_23_cases_sql_filter_and_pagination_total(self):
+        for i in range(3):
+            self.client.post(
+                "/api/cases",
+                json={
+                    "title": f"Low Case {i}",
+                    "description": "Low priority description",
+                    "priority": "LOW",
+                },
+            )
+        for i in range(2):
+            self.client.post(
+                "/api/cases",
+                json={
+                    "title": f"High Case {i}",
+                    "description": "High priority description",
+                    "priority": "HIGH",
+                },
+            )
+
+        # Lọc HIGH với limit=1: phải trả 1 item nhưng total vẫn là 2
+        res_high = self.client.get("/api/cases?priority=HIGH&limit=1&offset=0")
+        self.assertEqual(res_high.status_code, 200)
+        high_data = res_high.json()["data"]
+        self.assertEqual(len(high_data["items"]), 1)
+        self.assertEqual(high_data["total"], 2)
+        self.assertEqual(high_data["items"][0]["priority"], "HIGH")
+
+        # Lọc toàn bộ với limit=2: phải trả 2 items nhưng total là 5
+        res_all = self.client.get("/api/cases?limit=2&offset=0")
+        self.assertEqual(res_all.status_code, 200)
+        self.assertEqual(len(res_all.json()["data"]["items"]), 2)
+        self.assertEqual(res_all.json()["data"]["total"], 5)
 if __name__ == "__main__":
     unittest.main()

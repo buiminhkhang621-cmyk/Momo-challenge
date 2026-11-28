@@ -1,4 +1,4 @@
-# FlowOps AI — API Contract (v2.0)
+# FlowOps AI — API Contract (v2.1)
 
 Tài liệu thống nhất giao tiếp giữa **Frontend**, **Backend 2-B (API)**, **Backend 2-A (Database & Workflow)** và **Backend 1 (AI Engine)**.
 
@@ -140,6 +140,40 @@ Tài liệu thống nhất giao tiếp giữa **Frontend**, **Backend 2-B (API)*
 ### `POST /api/ai/draft-reply`
 - **Request:** `{"case_id": "CASE-104"}`
 - **Response (`200`):** Trả về `resolution_summary` và `draft_customer_reply`.
+### `POST /api/ai/similar-cases` *(P1 — Tìm Case tương tự)*
+- **Request:**
+```json
+{
+  "query_text": "Lô hàng bị rách thùng carton ở máy đóng gói dây chuyền A"
+}
+```
+- **Response (`200`):** Trả về `data.query_text`, `data.similar_cases` (đọc từ các Case `RESOLVED`/`CLOSED` trong DB, không tự ghi DB), kèm `warnings` và `meta`.
+
+### `POST /api/ai/match-task` *(P1 — Đối chiếu cập nhật với Task hiện có)*
+- **Request:**
+```json
+{
+  "case_id": "CASE-104",
+  "update_text": "Đã kiểm tra xong máy dán mép và thay cuộn nhiệt mới"
+}
+```
+- **Response (`200`):** Trả về kết quả đối chiếu (`action`, `target_task_id`, `confidence`, `reason`) để tránh tạo trùng Task. Trả `404 NOT_FOUND` nếu `case_id` không tồn tại.
+
+### `POST /api/ai/analyze-field` *(D5 — Phân tích ghi chú hiện trường trước khi gửi minh chứng)*
+- **Request:**
+```json
+{
+  "case_id": "CASE-104",
+  "task_id": "TASK-101",
+  "note": "Đã thay cảm biến nhiệt, chạy thử 30 phút ổn định",
+  "has_image_evidence": true
+}
+```
+- **Response (`200`):** Trả về phân tích ghi chú hiện trường và cảnh báo nếu thiếu ảnh minh chứng (`has_image_evidence: false`).
+
+> **Quy ước `meta` & Xử lý lỗi LLM (áp dụng cho toàn bộ `/api/ai/*`):**
+> - Mỗi response AI trả kèm trường `meta.mode`: `"mock"` (mặc định khi test), `"gemini"` (AI thật), hoặc `"fallback"` (khi LLM timeout, sai JSON hoặc lỗi kết nối).
+> - Khi chuyển sang `"fallback"`, API vẫn trả `HTTP 200` với đề xuất dự phòng an toàn và ghi rõ cảnh báo tiếng Việt thân thiện trong `warnings`, không trả lỗi `500` làm gián đoạn thao tác người dùng.
 
 ---
 

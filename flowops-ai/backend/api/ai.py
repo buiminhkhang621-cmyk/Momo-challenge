@@ -1,3 +1,4 @@
+import logging
 from datetime import date, datetime
 from typing import Any, Dict, List, Optional
 
@@ -24,6 +25,7 @@ from backend.schemas.ai import (
 )
 from backend.services import case_detail_service, case_service, resolution_service
 
+logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/ai", tags=["AI"])
 
 
@@ -40,6 +42,31 @@ def _dt(value: Any) -> Optional[str]:
     if isinstance(value, (datetime, date)):
         return value.isoformat()
     return value
+
+
+def _friendly_fallback_warning(exc: Exception) -> str:
+    """Chuyển lỗi kỹ thuật của LLM thành cảnh báo thân thiện, không lộ chi tiết nội bộ."""
+    err_name = type(exc).__name__.lower()
+    err_msg = str(exc).lower()
+
+    if isinstance(exc, TimeoutError) or "timeout" in err_name or "timeout" in err_msg:
+        return (
+            "AI phản hồi quá thời gian chờ (timeout). Hệ thống đã chuyển sang chế độ "
+            "dự phòng an toàn; vui lòng kiểm tra kỹ thông tin trước khi duyệt."
+        )
+    if (
+        isinstance(exc, (ValueError, KeyError, TypeError))
+        or "validation" in err_name
+        or "json" in err_msg
+    ):
+        return (
+            "Dữ liệu AI trả về chưa đúng định dạng chuẩn. Hệ thống đã chuyển sang chế độ "
+            "dự phòng an toàn; vui lòng kiểm tra kỹ thông tin trước khi duyệt."
+        )
+    return (
+        "Không thể kết nối dịch vụ AI vào lúc này. Hệ thống đã chuyển sang chế độ "
+        "dự phòng an toàn; vui lòng kiểm tra kỹ thông tin trước khi duyệt."
+    )
 
 
 def _load_case_history(db: Session, case_id: str) -> Dict[str, Any]:
@@ -143,18 +170,35 @@ def extract_case_proposal(payload: AIExtractCaseRequest):
             "meta": {"mode": "mock"},
         }
 
-    out = _engine().propose_case_for_backend(
-        payload.source_type,
-        payload.raw_text,
-        reference_date=date.today(),
-    )
-    proposal = AIExtractCaseProposal.model_validate(out["proposal"])
-    return {
-        "success": True,
-        "data": proposal.model_dump(mode="json"),
-        "warnings": proposal.warnings,
-        "meta": out["meta"],
-    }
+    try:
+        out = _engine().propose_case_for_backend(
+            payload.source_type,
+            payload.raw_text,
+            reference_date=date.today(),
+        )
+        proposal = AIExtractCaseProposal.model_validate(out["proposal"])
+        return {
+            "success": True,
+            "data": proposal.model_dump(mode="json"),
+            "warnings": proposal.warnings,
+            "meta": out["meta"],
+        }
+    except Exception as exc:
+        logger.warning("AI extract-case fallback triggered: %s", exc)
+        fallback = mock_extract_case(
+            source_type=payload.source_type,
+            raw_text=payload.raw_text,
+        )
+        warning_msg = _friendly_fallback_warning(exc)
+        warnings = [warning_msg, *fallback.warnings]
+        data = fallback.model_dump(mode="json")
+        data["warnings"] = warnings
+        return {
+            "success": True,
+            "data": data,
+            "warnings": warnings,
+            "meta": {"mode": "fallback", "reason": type(exc).__name__},
+        }
 
 
 @router.post("/extract-tasks")
@@ -172,19 +216,37 @@ def extract_tasks_proposal(payload: AIExtractTasksRequest):
             "meta": {"mode": "mock"},
         }
 
-    out = _engine().propose_tasks_for_backend(
-        payload.case_id,
-        payload.source_type,
-        payload.raw_text,
-        reference_date=date.today(),
-    )
-    proposal = AIExtractTasksProposal.model_validate(out["proposal"])
-    return {
-        "success": True,
-        "data": proposal.model_dump(mode="json"),
-        "warnings": proposal.warnings,
-        "meta": out["meta"],
-    }
+    try:
+        out = _engine().propose_tasks_for_backend(
+            payload.case_id,
+            payload.source_type,
+            payload.raw_text,
+            reference_date=date.today(),
+        )
+        proposal = AIExtractTasksProposal.model_validate(out["proposal"])
+        return {
+            "success": True,
+            "data": proposal.model_dump(mode="json"),
+            "warnings": proposal.warnings,
+            "meta": out["meta"],
+        }
+    except Exception as exc:
+        logger.warning("AI extract-tasks fallback triggered: %s", exc)
+        fallback = mock_extract_tasks(
+            case_id=payload.case_id,
+            source_type=payload.source_type,
+            raw_text=payload.raw_text,
+        )
+        warning_msg = _friendly_fallback_warning(exc)
+        warnings = [warning_msg, *fallback.warnings]
+        data = fallback.model_dump(mode="json")
+        data["warnings"] = warnings
+        return {
+            "success": True,
+            "data": data,
+            "warnings": warnings,
+            "meta": {"mode": "fallback", "reason": type(exc).__name__},
+        }
 
 
 @router.post("/draft-reply")
@@ -202,14 +264,25 @@ def draft_reply_proposal(
         }
 
     history = _load_case_history(db, payload.case_id)
-    out = _engine().propose_draft_reply_for_backend(history)
-    proposal = AIDraftReplyProposal.model_validate(out["proposal"])
-    return {
-        "success": True,
-        "data": proposal.model_dump(mode="json"),
-        "warnings": out["warnings"],
-        "meta": out["meta"],
-    }
+    try:
+        out = _engine().propose_draft_reply_for_backend(history)
+        proposal = AIDraftReplyProposal.model_validate(out["proposal"])
+        return {
+            "success": True,
+            "data": proposal.model_dump(mode="json"),
+            "warnings": out["warnings"],
+            "meta": out["meta"],
+        }
+    except Exception as exc:
+        logger.warning("AI draft-reply fallback triggered: %s", exc)
+        fallback = mock_draft_reply(case_id=payload.case_id)
+        warning_msg = _friendly_fallback_warning(exc)
+        return {
+            "success": True,
+            "data": fallback.model_dump(mode="json"),
+            "warnings": [warning_msg],
+            "meta": {"mode": "fallback", "reason": type(exc).__name__},
+        }
 
 
 @router.post("/similar-cases")
@@ -228,11 +301,25 @@ def find_similar_cases_proposal(
             "meta": {"mode": "mock"},
         }
 
-    out = _engine().propose_similar_cases_for_backend(
-        payload.query_text,
-        _load_closed_cases(db),
-    )
-    return {"success": True, **out}
+    closed_cases = _load_closed_cases(db)
+    try:
+        out = _engine().propose_similar_cases_for_backend(
+            payload.query_text,
+            closed_cases,
+        )
+        return {"success": True, **out}
+    except Exception as exc:
+        logger.warning("AI similar-cases fallback triggered: %s", exc)
+        warning_msg = _friendly_fallback_warning(exc)
+        return {
+            "success": True,
+            "data": {
+                "query_text": payload.query_text,
+                "similar_cases": [],
+            },
+            "warnings": [warning_msg],
+            "meta": {"mode": "fallback", "reason": type(exc).__name__},
+        }
 
 
 class MatchTaskRequest(BaseModel):
@@ -253,30 +340,66 @@ def match_task(
     db: Session = Depends(get_db),
 ):
     history = _load_case_history(db, payload.case_id)
-    result = _engine().match_existing_task(
-        payload.update_text,
-        history["tasks"],
-        reference_date=date.today(),
-    )
-    return {
-        "success": True,
-        "data": result,
-        "warnings": result.get("warnings", []),
-        "meta": {"mode": get_ai_config().mode},
-    }
+    try:
+        result = _engine().match_existing_task(
+            payload.update_text,
+            history["tasks"],
+            reference_date=date.today(),
+        )
+        return {
+            "success": True,
+            "data": result,
+            "warnings": result.get("warnings", []),
+            "meta": {"mode": get_ai_config().mode},
+        }
+    except Exception as exc:
+        logger.warning("AI match-task fallback triggered: %s", exc)
+        warning_msg = _friendly_fallback_warning(exc)
+        return {
+            "success": True,
+            "data": {
+                "action": "CREATE",
+                "target_task_id": None,
+                "confidence": 0.0,
+                "reason": warning_msg,
+                "warnings": [warning_msg],
+            },
+            "warnings": [warning_msg],
+            "meta": {"mode": "fallback", "reason": type(exc).__name__},
+        }
 
 
 @router.post("/analyze-field")
 def analyze_field(payload: AnalyzeFieldRequest):
-    result = _engine().analyze_field_update(
-        payload.note,
-        payload.case_id,
-        payload.task_id,
-        payload.has_image_evidence,
-    )
-    return {
-        "success": True,
-        "data": result,
-        "warnings": result.get("warnings", []),
-        "meta": {"mode": get_ai_config().mode},
-    }
+    try:
+        result = _engine().analyze_field_update(
+            payload.note,
+            payload.case_id,
+            payload.task_id,
+            payload.has_image_evidence,
+        )
+        return {
+            "success": True,
+            "data": result,
+            "warnings": result.get("warnings", []),
+            "meta": {"mode": get_ai_config().mode},
+        }
+    except Exception as exc:
+        logger.warning("AI analyze-field fallback triggered: %s", exc)
+        warning_msg = _friendly_fallback_warning(exc)
+        warnings = [warning_msg]
+        if not payload.has_image_evidence:
+            warnings.append("Chưa có ảnh minh chứng hiện trường đính kèm.")
+        return {
+            "success": True,
+            "data": {
+                "case_id": payload.case_id,
+                "task_id": payload.task_id,
+                "summary": payload.note[:200],
+                "has_image_evidence": payload.has_image_evidence,
+                "needs_more_evidence": not payload.has_image_evidence,
+                "warnings": warnings,
+            },
+            "warnings": warnings,
+            "meta": {"mode": "fallback", "reason": type(exc).__name__},
+        }

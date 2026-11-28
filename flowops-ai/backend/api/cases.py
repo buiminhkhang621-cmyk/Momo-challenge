@@ -1,3 +1,6 @@
+from sqlalchemy import func
+from sqlalchemy.orm import Session
+
 from datetime import date, datetime
 from typing import Any, Optional
 
@@ -160,21 +163,25 @@ def list_cases(
     offset: int = Query(default=0, ge=0),
     db: Session = Depends(get_db),
 ):
-    cases = case_service.list_cases(
-        db,
-        status=case_status.value if case_status else None,
-        limit=limit,
-        offset=offset,
-    )
+    query = db.query(Case)
+    if case_status is not None:
+        query = query.filter(func.upper(Case.status) == case_status.value)
     if priority is not None:
-        cases = [c for c in cases if str(c.priority).upper() == priority.value]
+        query = query.filter(func.upper(Case.priority) == priority.value)
 
+    total = query.count()
+    cases = (
+        query.order_by(Case.created_at.desc(), Case.id.desc())
+        .offset(offset)
+        .limit(limit)
+        .all()
+    )
     items = [_serialize_case(c) for c in cases]
     return {
         "success": True,
         "data": {
             "items": items,
-            "total": len(items),
+            "total": total,
         },
         "warnings": [],
     }
