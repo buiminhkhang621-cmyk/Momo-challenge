@@ -22,6 +22,7 @@ VERBS = [
     "cập nhật", "chuẩn bị", "làm", "xử lý", "bảo trì", "vệ sinh", "phản hồi", "lắp", "tháo",
     "đo", "chạy thử", "kiểm kê", "thông báo", "ghi nhận", "lập", "soạn", "duyệt", "bổ sung",
     "hoàn tiền", "bồi thường", "rà soát", "theo dõi", "điều tra", "đánh giá", "kiểm soát",
+    "tìm", "tìm lại", "tìm kiếm", "tra cứu", "tổng hợp", "tóm tắt", "liệt kê",
 ]
 _VERB_RE = re.compile(r"\b(?:" + "|".join(sorted(map(re.escape, VERBS), key=len, reverse=True)) + r")\b")
 MODALS = ("sẽ", "cần", "phải", "đã", "vừa", "đang", "hãy", "nhớ")

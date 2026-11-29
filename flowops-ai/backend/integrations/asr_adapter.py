@@ -1,18 +1,12 @@
-"""
-Adapter kết nối module AI/ASR (Người 1) với tầng API Integration.
-
-- Tự động phát hiện và gọi `ai.asr.transcribe_audio` (Whisper) nếu Người 1 đã merge.
-- Nếu chưa có module Whisper trên máy, trả về transcript có timestamps từ fallback an toàn
-  để toàn bộ luồng upload audio -> phân tích -> task routing chạy thông suốt.
-- Thực hiện phân loại 3 nhãn Task Routing chuẩn:
-  `AI_READ_ONLY`, `HUMAN_REQUIRED`, `NEEDS_CLARIFICATION`.
-"""
+import logging
+from backend.services.errors import ServiceValidationError
 
 import importlib
 import re
 from datetime import date, timedelta
 from pathlib import Path
 from typing import Any, Dict, List, Optional
+from backend.services.errors import ServiceValidationError
 
 LABEL_AI_READ_ONLY = "AI_READ_ONLY"
 LABEL_HUMAN_REQUIRED = "HUMAN_REQUIRED"
@@ -28,53 +22,24 @@ READ_ONLY_KEYWORDS = (
     "soạn nháp",
     "nháp phản hồi",
     "kiểm tra lịch sử",
+    "tìm lại",
+    "tìm kiếm", 
+    "tìm", 
+    "search", "recap",
 )
 
-
-def _try_call_teammate_asr(audio_path: Path, meeting_date: date) -> Optional[Dict[str, Any]]:
-    """Thử gọi module ASR thật của Người 1 (vd: ai/asr.py) nếu đã tồn tại."""
-    for module_name in ("ai.asr", "ai.whisper_asr", "ai.meeting_asr"):
-        try:
-            mod = importlib.import_module(module_name)
-        except ModuleNotFoundError:
-            continue
-
-        for fn_name in ("transcribe_audio", "transcribe", "run_asr"):
-            fn = getattr(mod, fn_name, None)
-            if callable(fn):
-                return fn(str(audio_path), meeting_date=meeting_date)
-    return None
+logger = logging.getLogger(__name__)
 
 
-def _build_segments_from_text(raw_text: str) -> List[Dict[str, Any]]:
-    """Tách văn bản thành các đoạn transcript có timestamps giả lập chuẩn cấu trúc Whisper."""
-    cleaned = (raw_text or "").strip()
-    if not cleaned:
-        return []
-
-    raw_lines = [line.strip() for line in re.split(r"[\r\n]+|(?<=[.!?])\s+", cleaned) if line.strip()]
-    segments: List[Dict[str, Any]] = []
-    cursor = 0.0
-    for idx, line in enumerate(raw_lines, start=1):
-        speaker = None
-        text = line
-        m = re.match(r"^([A-Za-zÀ-ỹ0-9 _-]{2,25}):\s*(.+)$", line)
-        if m:
-            speaker = m.group(1).strip()
-            text = m.group(2).strip()
-
-        duration = max(3.0, min(15.0, round(len(text) / 14.0, 1)))
-        segments.append(
-            {
-                "segment_id": idx,
-                "start_sec": round(cursor, 1),
-                "end_sec": round(cursor + duration, 1),
-                "speaker": speaker,
-                "text": text,
-            }
-        )
-        cursor += duration
-    return segments
+def _text_segments(text: str) -> List[Dict[str, Any]]:
+    """User-provided text has no real audio timestamps."""
+    return [{
+        "segment_id": 1,
+        "start_sec": None,
+        "end_sec": None,
+        "speaker": None,
+        "text": text,
+    }]
 
 
 def transcribe_meeting_input(
@@ -83,79 +48,55 @@ def transcribe_meeting_input(
     transcript_text: Optional[str],
     meeting_date: date,
 ) -> Dict[str, Any]:
-    """
-    Chuẩn hóa đầu vào cuộc họp (audio hoặc transcript) thành transcript có timestamps.
-    """
-    warnings: List[str] = []
-
-    if audio_path is not None:
-        teammate_out = _try_call_teammate_asr(audio_path, meeting_date)
-        if isinstance(teammate_out, dict) and teammate_out.get("transcript"):
-            segments = teammate_out.get("segments") or _build_segments_from_text(teammate_out["transcript"])
-            return {
-                "transcript": teammate_out["transcript"],
-                "segments": segments,
-                "asr_provider": teammate_out.get("provider", "ai.asr"),
-                "warnings": list(teammate_out.get("warnings") or []),
-            }
-
-        # Fallback an toàn khi chưa cài Whisper hoặc Người 1 chưa merge ai/asr.py
-        if transcript_text and transcript_text.strip():
-            combined_text = transcript_text.strip()
-            warnings.append(
-                "Chưa phát hiện module Whisper ASR thật; đang dùng transcript gửi kèm để phân tích."
-            )
-        else:
-            combined_text = (
-                f"Bản ghi âm cuộc họp ngày {meeting_date.isoformat()} ({audio_path.name}). "
-                "Cần xác minh nội dung chi tiết, người phụ trách và thời hạn xử lý."
-            )
-            warnings.append(
-                "Chế độ ASR dự phòng (chưa nạp model Whisper trên server): "
-                "đã lưu file âm thanh an toàn và sinh bản tóm tắt mẫu để kiểm thử luồng."
-            )
-        return {
-            "transcript": combined_text,
-            "segments": _build_segments_from_text(combined_text),
-            "asr_provider": "fallback_asr",
-            "warnings": warnings,
-        }
 
     clean_text = (transcript_text or "").strip()
+
+    # Explicit transcript takes priority over audio.
+    if clean_text:
+        return {
+            "transcript": clean_text,
+            "segments": _text_segments(clean_text),
+            "asr_provider": "user_provided_transcript",
+            "warnings": [],
+        }
+
+    if audio_path is None:
+        raise ServiceValidationError(
+            "Provide an audio file or a real transcript"
+        )
+
+    try:
+        from ai.asr import transcribe_audio
+
+        output = transcribe_audio(
+            str(audio_path),
+            meeting_date=meeting_date,
+        )
+
+    except Exception as exc:
+        logger.exception("Whisper transcription failed")
+
+        raise ServiceValidationError(
+            "Whisper ASR failed. Check ASR model, "
+            "disk cache, and audio; or provide a transcript."
+        ) from exc
+
+    if (
+        not isinstance(output, dict)
+        or not str(output.get("transcript") or "").strip()
+    ):
+        raise ServiceValidationError(
+            "Whisper did not return a valid transcript"
+        )
+
     return {
-        "transcript": clean_text,
-        "segments": _build_segments_from_text(clean_text),
-        "asr_provider": "direct_transcript",
-        "warnings": warnings,
+        "transcript": output["transcript"].strip(),
+        "segments": output.get("segments") or [],
+        "asr_provider": output.get(
+            "provider", "faster-whisper"
+        ),
+        "warnings": list(output.get("warnings") or []),
     }
-
-
-def resolve_relative_deadline(text: str, meeting_date: date) -> Optional[str]:
-    """Nhận diện nhanh deadline dạng YYYY-MM-DD, DD/MM/YYYY hoặc từ khóa tương đối."""
-    if not text:
-        return None
-
-    iso = re.search(r"\b(20\d{2}-\d{2}-\d{2})\b", text)
-    if iso:
-        return iso.group(1)
-
-    dmy = re.search(r"\b(\d{1,2})/(\d{1,2})(?:/(20\d{2}))?\b", text)
-    if dmy:
-        day, month = int(dmy.group(1)), int(dmy.group(2))
-        year = int(dmy.group(3)) if dmy.group(3) else meeting_date.year
-        try:
-            return date(year, month, day).isoformat()
-        except ValueError:
-            return None
-
-    lowered = text.lower()
-    if "hôm nay" in lowered or "trong ngày" in lowered:
-        return meeting_date.isoformat()
-    if "ngày mai" in lowered or "sáng mai" in lowered or "chiều mai" in lowered:
-        return (meeting_date + timedelta(days=1)).isoformat()
-    if "tuần sau" in lowered:
-        return (meeting_date + timedelta(days=7)).isoformat()
-    return None
 
 
 def classify_task_routing(

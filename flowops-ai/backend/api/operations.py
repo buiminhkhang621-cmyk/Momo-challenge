@@ -13,6 +13,10 @@ from backend.models.case import Case
 from backend.models.task import Task
 from backend.services import case_detail_service, resolution_service, source_service
 from backend.services.errors import ServiceValidationError
+from backend.services.incident_search_service import search_incidents
+from backend.services.traceability_service import get_task_source_refs
+from backend.services.readiness_service import evaluate_case_readiness
+from backend.services.followup_service import get_attention_items
 
 router = APIRouter(tags=["Operations & Integration"])
 
@@ -63,51 +67,47 @@ class CaseSearchRequest(BaseModel):
     top_k: int = Field(default=5, ge=1, le=20)
 
 
-def _sqlite_rag_search(db: Session, query: str, status_filter: Optional[str], top_k: int) -> Dict[str, Any]:
-    tokens = {tok.lower() for tok in query.split() if len(tok) >= 2}
-    q = db.query(Case)
-    if status_filter:
-        q = q.filter(Case.status == status_filter.upper())
-    cases = q.order_by(Case.created_at.desc()).limit(200).all()
+def _sqlite_rag_search(db, query, status_filter, top_k):
+    result = search_incidents(
+        db,
+        query_text=query,
+        top_k=top_k,
+        status_filter=status_filter,
+    )
 
-    hits: List[Dict[str, Any]] = []
-    for c in cases:
-        res = resolution_service.get_case_resolution(db, case_id=c.id)
-        sources = source_service.list_sources(db, case_id=c.id)
-        source_texts = " ".join(getattr(s, "content", "") or "" for s in sources)
-        corpus = f"{c.title or ''} {c.description or ''} {c.category or ''} {res.summary if res else ''} {source_texts}".lower()
+    items = []
 
-        matched = sorted(t for t in tokens if t in corpus)
-        if not matched:
-            continue
-        score = round(len(matched) / max(len(tokens), 1), 3)
-        hits.append(
-            {
-                "case_id": c.id,
-                "title": c.title,
-                "category": c.category,
-                "priority": str(c.priority),
-                "status": str(c.status),
-                "match_score": score,
-                "matched_terms": matched[:10],
-                "resolution_summary": res.summary if res else None,
-                "sources": [
-                    {
-                        "source_id": s.id,
-                        "source_type": s.source_type,
-                        "excerpt": (s.content or "")[:200],
-                    }
-                    for s in sources
-                ],
-            }
+    for hit in result["results"]:
+        case = db.get(Case, hit["case_id"])
+        resolution = resolution_service.get_case_resolution(
+            db, case_id=case.id
         )
 
-    hits.sort(key=lambda x: x["match_score"], reverse=True)
+        sources = (
+            [{
+                "source_id": hit["source_id"],
+                "source_type": hit["source_type"],
+                "excerpt": hit["excerpt"],
+            }]
+            if hit["source_id"] else []
+        )
+
+        items.append({
+            **hit,
+            "category": case.category,
+            "priority": case.priority,
+            "match_score": hit["relevance_score"],
+            "resolution_summary": (
+                resolution.summary if resolution else None
+            ),
+            "sources": sources,
+        })
+
     return {
         "query": query,
-        "provider": "sqlite_traceable_search",
-        "items": hits[:top_k],
-        "total": len(hits[:top_k]),
+        "provider": "lexical_incident_search",
+        "items": items,
+        "total": result["total"],
     }
 
 
@@ -117,15 +117,9 @@ def search_cases_rag(payload: CaseSearchRequest, db: Session = Depends(get_db)):
     clean_query, trunc_warnings = ai_router.sanitize_input("rag_search", payload.query)
 
     def _primary() -> Dict[str, Any]:
-        rag_fn = _try_teammate_service(
-            ("backend.services.rag_service", "backend.services.operational_memory_service"),
-            ("search_similar_cases", "search_cases_rag", "query_cases"),
+        return _sqlite_rag_search(
+        db, clean_query, payload.status, payload.top_k
         )
-        if rag_fn is not None:
-            raw = rag_fn(db, clean_query, top_k=payload.top_k)
-            if isinstance(raw, dict) and "items" in raw:
-                return raw
-        return _sqlite_rag_search(db, clean_query, payload.status, payload.top_k)
 
     data, router_warnings, meta = ai_router.execute(
         skill="rag_search",
@@ -567,5 +561,51 @@ def get_ai_router_status():
     return {
         "success": True,
         "data": ai_router.status_snapshot(),
+        "warnings": [],
+    }
+
+@router.get("/api/tasks/{task_id}/source")
+def get_task_source(
+    task_id: str,
+    db: Session = Depends(get_db),
+):
+    return {
+        "success": True,
+        "data": get_task_source_refs(db, task_id=task_id),
+        "warnings": [],
+    }
+
+
+@router.get("/api/cases/{case_id}/operational-readiness")
+def get_operational_readiness(
+    case_id: str,
+    db: Session = Depends(get_db),
+):
+    return {
+        "success": True,
+        "data": evaluate_case_readiness(
+            db, case_id=case_id
+        ),
+        "warnings": [],
+    }
+
+
+@router.get("/api/follow-up/attention")
+def get_followup_attention(
+    days_ahead: int = Query(default=2, ge=0, le=14),
+    limit: int = Query(default=20, ge=1, le=100),
+    as_of: Optional[date] = Query(default=None),
+    db: Session = Depends(get_db),
+):
+    data = get_attention_items(
+        db,
+        as_of=as_of,
+        days_ahead=days_ahead,
+        limit=limit,
+    )
+
+    return {
+        "success": True,
+        "data": data,
         "warnings": [],
     }

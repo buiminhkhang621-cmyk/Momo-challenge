@@ -1,0 +1,320 @@
+import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { endpoints } from "./api.js";
+
+const TODAY = () => new Intl.DateTimeFormat("sv-SE").format(new Date());
+const STATUSES = ["TODO", "IN_PROGRESS", "DONE"];
+const STATUS_LABELS = { TODO: "To do", IN_PROGRESS: "In progress", DONE: "Done" };
+const isResolved = (x) => ["RESOLVED", "CLOSED"].includes(x);
+
+export default function App({ onHome }) {
+  const [view, setView] = useState("overview");
+  const [drawer, setDrawer] = useState(false);
+  const [mode, setMode] = useState("chat");
+  const [cases, setCases] = useState([]);
+  const [tasks, setTasks] = useState([]);
+  const [attention, setAttention] = useState(null);
+  const [query, setQuery] = useState("");
+  const [searchResults, setSearchResults] = useState(null);
+  const [taskFilter, setTaskFilter] = useState("ALL");
+  const [chatInput, setChatInput] = useState("");
+  const [chatResults, setChatResults] = useState([]);
+  const [meetingText, setMeetingText] = useState("");
+  const [meetingFile, setMeetingFile] = useState(null);
+  const [meetingDate, setMeetingDate] = useState(TODAY());
+  const [proposal, setProposal] = useState(null);
+  const [editedCase, setEditedCase] = useState(null);
+  const [editedTasks, setEditedTasks] = useState([]);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [casePanel, setCasePanel] = useState({ open: false, loading: false, data: null, error: "" });
+  const [loadingData, setLoadingData] = useState(true);
+
+  const refresh = useCallback(async () => {
+    try {
+      const [c, t, a] = await Promise.all([endpoints.cases(), endpoints.tasks(), endpoints.attention()]);
+      setCases(c.items || []); setTasks(t.items || []); setAttention(a);
+      setError("");
+    } catch (e) { setError(e.message); } finally { setLoadingData(false); }
+  }, []);
+  useEffect(() => { refresh(); }, [refresh]);
+
+  const total = cases.length;
+  const resolved = cases.filter(c => isResolved(c.status)).length;
+  const active = cases.filter(c => c.status === "IN_PROGRESS" || c.status === "PENDING_VERIFICATION").length;
+  const open = total - resolved - active;
+  const visibleTasks = useMemo(() => tasks.filter(t => taskFilter === "ALL" || t.status === taskFilter), [tasks, taskFilter]);
+
+  async function run(operation) {
+    setBusy(true); setError(""); setNotice("");
+    try { await operation(); } catch (e) { setError(e.message); } finally { setBusy(false); }
+  }
+  function doSearch(e) {
+    e.preventDefault();
+    if (!query.trim()) { setSearchResults(null); return; }
+    run(async () => { const r = await endpoints.search(query.trim()); setSearchResults(r.items || []); });
+  }
+  function doChat(e) {
+    e.preventDefault();
+    const message = chatInput.trim(); if (!message) return;
+    run(async () => {
+      const result = await endpoints.chat(message);
+      setChatResults(prev => [...prev, { question: message, ...result }]);
+      setChatInput("");
+    });
+  }
+  function analyze(e) {
+    e.preventDefault();
+    if (!meetingText.trim() && !meetingFile) return setError("Nhập transcript hoặc chọn audio.");
+    run(async () => {
+      const form = new FormData();
+      form.set("meeting_date", meetingDate);
+      if (meetingText.trim()) form.set("transcript", meetingText.trim());
+      if (meetingFile) form.set("file", meetingFile);
+      const r = await endpoints.analyze(form);
+      setProposal(r);
+      setEditedCase({ title: r.proposed_case?.title || "", description: r.proposed_case?.description || "", category: r.proposed_case?.category || "GENERAL", priority: r.proposed_case?.priority || "MEDIUM" });
+      setEditedTasks((r.proposed_tasks || []).filter(t => t.routing_label !== "AI_READ_ONLY").map(t => ({ title: t.title || "", description: t.description || null, assignee: t.assignee || "", due_date: t.due_date || "", source_excerpt: t.source_excerpt || null })));
+    });
+  }
+  function approve() {
+    if (busy || !proposal || !editedCase) return;
+
+    run(async () => {
+      const source = (
+        proposal.transcript || meetingText
+      ).trim();
+
+      const reviewedTasks = editedTasks.map(t => ({
+        ...t,
+        assignee: t.assignee?.trim() || null,
+        due_date: t.due_date || null,
+      }));
+
+      // Mandatory fields
+      if (!editedCase.title.trim() ||
+          !editedCase.description.trim() ||
+          !source ||
+          reviewedTasks.some(t => !t.title.trim())) {
+        throw new Error("Missing required Case/Task information.");
+      }
+
+      // Readiness is read-only
+      const readiness = await endpoints.check({
+        title: editedCase.title,
+        description: editedCase.description,
+        source_content: source,
+        tasks: reviewedTasks,
+      });
+
+      const missing = readiness.missing_fields || [];
+
+      // Allow incomplete operational information,
+      // but require explicit human confirmation.
+      if (missing.length > 0) {
+        const confirmed = window.confirm(
+          `Information needs clarification:\n` +
+          missing.join("\n") +
+          `\n\nSave this incident anyway?`
+        );
+        if (!confirmed) return;
+      }
+
+      // Only this request writes to SQL
+      const result = await endpoints.approve({
+        actor: "Demo reviewer",
+        reviewed_case: editedCase,
+        reviewed_tasks: reviewedTasks,
+        source_type: "MEETING",
+        source_content: source,
+      });
+
+      setNotice(`Saved ${result.case.case_id}`);
+      setProposal(null);
+      setEditedCase(null);
+      setEditedTasks([]);
+
+      await refresh();
+    });
+  }
+  function changeTaskStatus(task, status) {
+    run(async () => { await endpoints.status(task.task_id, status); await refresh(); });
+  }
+  function openAI(selected = "chat") { setMode(selected); setDrawer(true); setError(""); }
+  useEffect(() => {
+    if (!drawer && !casePanel.open) return undefined;
+    const handleEscape = (event) => {
+      if (event.key === "Escape") { setDrawer(false); setCasePanel({ open: false, loading: false, data: null, error: "" }); }
+    };
+    window.addEventListener("keydown", handleEscape);
+    return () => window.removeEventListener("keydown", handleEscape);
+  }, [drawer, casePanel.open]);
+
+  async function openCase(caseId) {
+    if (!caseId) return;
+    setDrawer(false);
+    setCasePanel({ open: true, loading: true, data: null, error: "" });
+    try {
+      const data = await endpoints.caseDetail(caseId);
+      setCasePanel({ open: true, loading: false, data, error: "" });
+    } catch (err) {
+      setCasePanel({ open: true, loading: false, data: null, error: err.message });
+    }
+  }
+
+  return <div className="shell">
+    <aside className="side">
+      <button className="brand-side" type="button" onClick={onHome} title="Back to Get Started" aria-label="Back to FlowOps welcome">
+        <img src="/flowops-logo.png" alt="" width="36" height="36" />
+        <span>FLOWOPS</span>
+      </button>
+      <div className="side-label">WORKSPACE</div>
+      <div className="side-links" aria-label="Main navigation">
+        <button className={view === "overview" ? "nav active" : "nav"} onClick={() => setView("overview")}>Overview</button>
+        <button className={view === "tasks" ? "nav active" : "nav"} onClick={() => setView("tasks")}>Task board</button>
+      </div>
+    </aside>
+    <main className="main">
+      {error && <div role="alert" className="alert">{error}<button aria-label="Dismiss error" onClick={() => setError("")}>×</button></div>}
+      {notice && <div role="status" className="notice">{notice}</div>}
+      {view === "overview" ? <>
+        <section className="search-hero" aria-label="Find incidents">
+          <img className="hero-logo" src="/flowops-logo.png" alt="FlowOps logo" width="76" height="76" />
+          <h1 className="product-wordmark">FLOWOPS</h1>
+          <p>Find an issue. Track what happens next.</p>
+          <form className="search" onSubmit={doSearch} role="search">
+            <input aria-label="Search incidents" value={query} onChange={e => setQuery(e.target.value)} placeholder="Search incident, machine or batch code" />
+            <button disabled={busy} type="submit">Search ↗</button>
+          </form>
+        </section>
+        <div className="overview-grid">
+          <section className="attention"><div className="eyebrow">NEEDS ATTENTION / NEXT 48H</div>
+            <div className="attention-lead"><strong>{attention?.summary?.overdue_count ?? "—"}</strong><span>overdue tasks</span></div>
+            <div className="attention-row"><span>Due within 48 hours</span><strong>{attention?.summary?.due_soon_count ?? "—"}</strong></div>
+            <div className="attention-row"><span>Missing a deadline</span><strong>{attention?.summary?.missing_deadline_count ?? "—"}</strong></div>
+          </section>
+          <section className="hero"><div className="eyebrow">INCIDENTS ON RECORD</div>
+            <div className="metric"><strong>{total}</strong><span>total</span></div>
+            <div className="statusbar" aria-label={`${resolved} resolved, ${active} active, ${open} open`}>
+              {total > 0 && <><div className="seg resolved" style={{ width: `${resolved / total * 100}%` }}/><div className="seg active" style={{ width: `${active / total * 100}%` }}/><div className="seg open" style={{ width: `${open / total * 100}%` }}/></>}
+            </div>
+            <div className="legend"><span><i className="dot resolved"/>Resolved {resolved}</span><span><i className="dot active"/>Active {active}</span><span><i className="dot open"/>Open {open}</span></div>
+          </section>
+        </div>
+        <section className="records"><div className="section-title"><h2>Incident register</h2><button className="text-btn" onClick={() => openAI("meeting")}>+ Add meeting</button></div>
+          <div className="table-wrap"><table><thead><tr><th>Incident</th><th>Status</th><th>Priority</th><th>Reference</th></tr></thead>
+            <tbody>{(searchResults ?? cases).map(c => <tr key={c.case_id}><td className="strong">{c.title}</td><td>{c.status?.replaceAll("_", " ")}</td><td>{c.priority}</td><td className="mono"><button className="case-link" type="button" onClick={() => openCase(c.case_id)}>{c.case_id}</button></td></tr>)}</tbody></table>
+            {(searchResults ?? cases).length === 0 && <div className="empty">{searchResults ? "No matching incidents." : "No incidents yet. Add meeting notes to get started."}</div>}
+          </div>
+        </section>
+      </> : <>
+        <div className="section-title heading"><h1>Task board</h1><button className="text-btn" onClick={refresh}>Refresh ↻</button></div>
+        <div className="tabs" role="group" aria-label="Filter tasks">{["ALL", ...STATUSES].map(s => <button key={s} className={taskFilter === s ? "tab selected" : "tab"} onClick={() => setTaskFilter(s)}>{s === "ALL" ? "All" : STATUS_LABELS[s]}</button>)}</div>
+        <div className="table-wrap"><table><thead><tr><th>Task</th><th>Assigned</th><th>Due</th><th>Case</th><th>Status</th></tr></thead><tbody>
+          {visibleTasks.map(t => <tr key={t.task_id}><td className="strong">{t.title}</td><td>{t.assignee || "Unassigned"}</td><td className="mono">{t.due_date || "—"}</td><td className="mono"><button className="case-link" type="button" onClick={() => openCase(t.case_id)}>{t.case_id}</button></td><td><select aria-label={`Status for ${t.title}`} disabled={busy} value={t.status} onChange={e => changeTaskStatus(t, e.target.value)}>{STATUSES.map(s => <option key={s} value={s}>{STATUS_LABELS[s]}</option>)}</select></td></tr>)}
+        </tbody></table>{visibleTasks.length === 0 && <div className="empty">No tasks in this view.</div>}</div>
+      </>}
+    </main>
+    {drawer && <><button className="scrim" aria-label="Close assistant" onClick={() => setDrawer(false)}/><aside className="drawer" role="dialog" aria-modal="true" aria-label="FlowOps assistant">
+      <header className="drawer-head"><div><div className="eyebrow">FLOWOPS / ASSISTANT</div><h2>AI workspace</h2></div><button className="close" aria-label="Close" onClick={() => setDrawer(false)}>×</button></header>
+      <div className="tabs"><button className={mode === "chat" ? "tab selected" : "tab"} onClick={() => setMode("chat")}>Search & ask</button><button className={mode === "meeting" ? "tab selected" : "tab"} onClick={() => setMode("meeting")}>Meeting intake</button></div>
+      <div className="drawer-body">{mode === "chat" ? <>
+        <p className="helper">Find previous incidents and outstanding work. Answers use saved records.</p>
+        {chatResults.map((r, i) => <div className="chat-result" key={i}><div className="eyebrow">YOU ASKED</div><p>{r.question}</p><div className="eyebrow">FLOWOPS</div><p>{r.answer}</p>{(r.citations || []).map((c, j) => <div className="source" key={j}>{c.case_id ? <button type="button" className="case-link" onClick={() => openCase(c.case_id)}>{c.case_id}</button> : <span>{c.title || "Reference"}</span>}{c.title && <p>{c.title}</p>}{(c.sources || []).map((s, k) => <p key={s.source_id || k}>Source {s.source_id || ""}: {s.excerpt}</p>)}</div>)}</div>)}        <form className="chat-form" onSubmit={doChat}><textarea aria-label="Ask about incidents" value={chatInput} onChange={e => setChatInput(e.target.value)} placeholder="Which issues came up with machine A?" rows={3}/><button className="btn primary" disabled={busy || !chatInput.trim()}>Search records ↗</button></form>
+      </> : <>
+        <p className="helper">Paste meeting notes or attach audio. Nothing is saved before approval.</p>
+        <form onSubmit={analyze} className="intake-form"><label>Meeting date<input type="date" value={meetingDate} onChange={e => setMeetingDate(e.target.value)} required/></label>
+          <label>Meeting transcript<textarea rows={6} placeholder="Machine A is vibrating. Lan will inspect it on Friday..." value={meetingText} onChange={e => setMeetingText(e.target.value)}/></label>
+          <label>Audio (optional)<input type="file" accept=".wav,.mp3,.m4a,.mp4" onChange={e => setMeetingFile(e.target.files?.[0] || null)}/></label>
+          <button className="btn primary" type="submit" disabled={busy}>Analyze meeting ↗</button>
+        </form>
+
+{proposal?.ai_completed?.length > 0 && (
+  <section className="review">
+    <div className="eyebrow">AI COMPLETED TASKS</div>
+
+    {proposal.ai_completed.map((item, i) => (
+      <div className="chat-result" key={i}>
+        <strong>
+          {item.tool === "SEARCH_CASES"
+            ? "Incident Search"
+            : item.tool === "MEETING_RECAP"
+              ? "Meeting Recap"
+              : item.task_title || "AI Task"}
+        </strong>
+
+        <p>Status: {item.status}</p>
+
+        {item.status === "FAILED" && (
+          <p className="helper">
+            {item.reason || "Task execution failed."}
+          </p>
+        )}
+
+        {item.tool === "SEARCH_CASES" &&
+          item.status === "COMPLETED" && (
+          <div>
+            {(item.output?.results || []).length === 0 && (
+              <p>No related incidents found.</p>
+            )}
+
+            {(item.output?.results || []).map(hit => (
+              <div className="source" key={hit.case_id}>
+                <button
+                  type="button"
+                  className="case-link"
+                  onClick={() => openCase(hit.case_id)}
+                >
+                  {hit.case_id}
+                </button>
+
+                <p>{hit.title}</p>
+                <small>{hit.excerpt}</small>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {item.tool === "MEETING_RECAP" &&
+          item.status === "COMPLETED" && (
+          <div className="source">
+            <strong>Action items</strong>
+
+            {(item.output?.action_items || []).map((task, index) => (<p key={index}>{index + 1}. {task.title}{" — "}{task.assignee || "Unassigned"}{" · "}{task.due_date || "No deadline"}</p>))}<p className="helper">Draft based on meeting notes.</p></div>)}</div>))}</section>)}
+        {proposal && editedCase && <section className="review"><div className="eyebrow">REVIEW BEFORE SAVING</div><h3>Proposed incident</h3>
+          <label>Title<input value={editedCase.title} onChange={e => setEditedCase(v => ({...v, title:e.target.value}))}/></label>
+          <label>Description<textarea rows={3} value={editedCase.description} onChange={e => setEditedCase(v => ({...v, description:e.target.value}))}/></label>
+          <p className="helper">Category: {editedCase.category} · Priority: {editedCase.priority}</p>
+          <h3>Human tasks ({editedTasks.length})</h3>
+          {editedTasks.map((t,i) => <div className="review-task" key={i}><input aria-label="Task title" value={t.title} onChange={e => setEditedTasks(ts => ts.map((x,j) => i === j ? {...x, title:e.target.value} : x))}/><div className="two-input"><input aria-label="Assignee" placeholder="Assignee" value={t.assignee} onChange={e => setEditedTasks(ts => ts.map((x,j) => i === j ? {...x, assignee:e.target.value} : x))}/><input aria-label="Due date" type="date" value={t.due_date} onChange={e => setEditedTasks(ts => ts.map((x,j) => i === j ? {...x, due_date:e.target.value} : x))}/></div></div>)}
+          <div className="source">Source: meeting transcript · {proposal.transcript_segments?.length || 0} segments</div>
+          <button className="btn primary full" disabled={busy || !editedCase?.title?.trim()} onClick={approve}>Approve & save</button>
+          <p className="helper">AI suggestions are drafts. Only this action writes to the database.</p>
+        </section>}
+      </>}
+      </div>
+      {busy && <div role="status" className="loading">Working...</div>}
+      {error && <div role="alert" className="drawer-error">{error}</div>}
+    </aside></>}
+    {casePanel.open && <>
+      <button className="scrim" aria-label="Close case details" onClick={() => setCasePanel({ open: false, loading: false, data: null, error: "" })}/>
+      <aside className="drawer case-drawer" role="dialog" aria-modal="true" aria-label="Case details">
+        <header className="drawer-head"><div><div className="eyebrow">INCIDENT / SOURCE RECORD</div><h2>{casePanel.data?.case_id || "Case details"}</h2></div><button className="close" aria-label="Close case details" onClick={() => setCasePanel({ open: false, loading: false, data: null, error: "" })}>×</button></header>
+        <div className="drawer-body">
+          {casePanel.loading && <p role="status">Loading case...</p>}
+          {casePanel.error && <p role="alert">{casePanel.error}</p>}
+          {casePanel.data && <>
+            <h3>{casePanel.data.title}</h3>
+            <p>{casePanel.data.description}</p>
+            <div className="case-meta">{casePanel.data.status} · {casePanel.data.priority}</div>
+            <h3>Meeting sources</h3>
+            {casePanel.data.sources?.length ? casePanel.data.sources.map(source => <div className="case-source" key={source.source_id}>
+              <div className="eyebrow">{source.source_type} / {source.source_id}</div>
+              <p>{source.content || source.excerpt || "Source text unavailable"}</p>
+            </div>) : <p className="helper">No source attached to this case.</p>}
+          </>}
+        </div>
+      </aside>
+    </>}
+  </div>;
+}

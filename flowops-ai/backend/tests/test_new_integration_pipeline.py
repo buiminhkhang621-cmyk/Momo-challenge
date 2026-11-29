@@ -215,6 +215,48 @@ class TestNewIntegrationPipeline(unittest.TestCase):
         self.assertEqual(st_res.status_code, 200)
         self.assertTrue(st_res.json()["data"]["paid_guard_active"])
 
+    
+    def test_06_approve_then_attention(self):
+        url = "/api/follow-up/attention?as_of=2026-11-29&days_ahead=2"
+
+        # Chưa approval -> chưa có Task
+        assert self.client.get(url).json()["data"]["total"] == 0
+
+        approved = self.client.post("/api/cases/approve", json={
+            "actor": "Demo reviewer",
+            "reviewed_case": {
+                "title": "Máy đóng gói A rung",
+                "description": "Cuộc họp ghi nhận máy A bị rung",
+                "category": "EQUIPMENT_ISSUE",
+                "priority": "HIGH"
+            },
+            "reviewed_tasks": [
+                {
+                    "title": "Kiểm tra máy A",
+                    "assignee": "Lan",
+                    "due_date": "2026-11-30"
+                },
+                {
+                    "title": "Báo cáo kết quả",
+                    "assignee": "Huy",
+                    "due_date": None
+                }
+            ],
+            "source_type": "MEETING",
+            "source_content": "Cuộc họp ghi nhận máy A bị rung"
+        })
+
+        assert approved.status_code == 201
+
+        result = self.client.get(url)
+        assert result.status_code == 200
+
+        data = result.json()["data"]
+        assert data["total"] == 2
+        assert data["summary"]["due_soon"] == 1
+        assert data["summary"]["missing_due_date"] == 1
+
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -7,7 +7,7 @@ from fastapi import APIRouter, Depends, File, Form, UploadFile
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
-from ai.config import get_ai_config
+from ai.config import AIConfig
 from ai.engine import FlowOpsAIEngine
 from backend.config import settings
 from backend.db.database import get_db
@@ -20,9 +20,9 @@ from backend.integrations.asr_adapter import (
     resolve_relative_deadline,
     transcribe_meeting_input,
 )
-from backend.integrations.mock_ai import mock_extract_case
 from backend.models.case import Case
 from backend.services.errors import ServiceValidationError
+from backend.services.ai_task_executor import execute_safe_task
 
 router = APIRouter(prefix="/api/meetings", tags=["Meetings & ASR"])
 
@@ -90,25 +90,42 @@ def _find_similar_cases_in_db(db: Session, query_text: str, top_k: int = 3) -> L
     return scored[:top_k]
 
 
+
 def _extract_proposals_for_meeting(
     transcript: str,
     meeting_date: date,
     model_override: Optional[str] = None,
-) -> tuple[Dict[str, Any], List[str], Dict[str, Any]]:
-    def _fallback() -> Dict[str, Any]:
-        proposal = mock_extract_case(source_type="meeting_transcript", raw_text=transcript)
-        return proposal.model_dump(mode="json")
-
-    def _primary() -> Dict[str, Any]:
-        if not get_ai_config().is_gemini_ready:
-            return _fallback()
-        engine = FlowOpsAIEngine()
-        out = engine.propose_case_for_backend(
+):
+    def _build(engine):
+        case = engine.propose_case_for_backend(
             "meeting_transcript",
             transcript,
             reference_date=meeting_date,
-        )
-        return out["proposal"]
+        )["proposal"]
+
+        tasks = engine.propose_tasks_for_backend(
+            case_id="",
+            source_type="meeting_transcript",
+            raw_text=transcript,
+            reference_date=meeting_date,
+        )["proposal"]
+
+        return {
+            "proposed_case": case["proposed_case"],
+            "proposed_tasks": tasks["proposed_tasks"],
+            "missing_fields": list(dict.fromkeys(
+                case["missing_fields"] + tasks["missing_fields"]
+            )),
+            "warnings": list(dict.fromkeys(
+                case["warnings"] + tasks["warnings"]
+            )),
+        }
+
+    def _primary():
+        return _build(FlowOpsAIEngine())
+
+    def _fallback():
+        return _build(FlowOpsAIEngine(AIConfig(mode="offline")))
 
     return ai_router.execute(
         skill="task_routing",
@@ -177,7 +194,7 @@ def analyze_meeting_record(
         ),
         fallback_fn=lambda: transcribe_meeting_input(
             audio_path=None,
-            transcript_text=clean_transcript or f"Cuộc họp ngày {parsed_date.isoformat()}",
+            transcript_text=clean_transcript,
             meeting_date=parsed_date,
         ),
     )
@@ -198,12 +215,9 @@ def analyze_meeting_record(
     )
 
     # Bước 4: Bổ sung deadline tương đối + gắn nhãn Task Routing chuẩn
-    inferred_deadline = resolve_relative_deadline(full_transcript, parsed_date)
     routed_tasks: List[Dict[str, Any]] = []
     for raw_task in proposal_data.get("proposed_tasks", []):
         task_copy = dict(raw_task)
-        if not task_copy.get("due_date") and inferred_deadline:
-            task_copy["due_date"] = inferred_deadline
         routed_tasks.append(
             classify_task_routing(task_copy, has_similar_existing_case=has_similar)
         )
@@ -215,6 +229,29 @@ def analyze_meeting_record(
             1 for t in routed_tasks if t["routing_label"] == LABEL_NEEDS_CLARIFICATION
         ),
     }
+
+    # Step 5: Execute safe, read-only AI tasks
+    ai_completed: List[Dict[str, Any]] = []
+
+    for task in routed_tasks:
+        if task.get("routing_label") != LABEL_AI_READ_ONLY:
+            continue
+
+        try:
+            result = execute_safe_task(
+                db,
+                task=task,
+                transcript=full_transcript,
+                all_tasks=routed_tasks,
+            )
+            ai_completed.append(result)
+
+        except Exception:
+            ai_completed.append({
+                "task_title": task.get("title"),
+                "status": "FAILED",
+                "reason": "Safe tool execution failed",
+            })
 
     all_warnings = (
         list(asr_result.get("warnings") or [])
@@ -239,6 +276,7 @@ def analyze_meeting_record(
             "proposed_case": proposal_data.get("proposed_case"),
             "proposed_tasks": routed_tasks,
             "routing_summary": labels_summary,
+            "ai_completed": ai_completed,
             "requires_human_approval": True,
         },
         "warnings": all_warnings,

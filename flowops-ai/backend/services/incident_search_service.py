@@ -30,15 +30,26 @@ def _extract_keywords(text: str) -> set[str]:
 
 
 def _extract_identifiers(text: str) -> set[str]:
-    """Extract machine or batch patterns like 'máy A', 'máy 01', 'lô 123', 'A-01'."""
-    norm = text.lower()
-    matches = re.findall(r"\b(?:máy|machine|lô|batch)\s+([a-zA-Z0-9_-]+)", norm)
-    # Also individual codes like 'm-01', 'lô-10'
-    codes = set(matches)
-    for word in norm.split():
-        if re.match(r"^[a-z]+-\d+$", word):
-            codes.add(word)
-    return codes
+    norm = (text or "").casefold()
+
+    patterns = (
+        ("machine", r"\b(?:máy|machine)\s+(?:(?:đóng\s+gói|in\s+date|ép\s+màng|dán\s+nhãn)\s+)?([a-z0-9][a-z0-9_-]*)\b"),
+        ("batch", r"\b(?:lô|batch)\s+([a-z0-9][a-z0-9_-]*)\b"),
+        ("code", r"\b([a-z]{2,}-\d+)\b"),
+    )
+
+    def is_code(value: str) -> bool:
+        return bool(re.fullmatch(
+            r"(?:[a-z]|[0-9]+|[a-z]+[0-9]+|[a-z]+-[0-9]+)",
+            value,
+        ))
+
+    return {
+        f"{kind}:{value}"
+        for kind, pattern in patterns
+        for value in re.findall(pattern, norm)
+        if is_code(value)
+    }
 
 
 def search_incidents(
@@ -74,16 +85,26 @@ def search_incidents(
 
     query_keywords = _extract_keywords(query_text_clean)
     query_identifiers = _extract_identifiers(query_text_clean)
+    identifiers_by_case = {}
 
-    # Score each document in corpus
+    for doc in corpus:
+        identifiers_by_case.setdefault(
+            doc["case_id"], set()
+         ).update(_extract_identifiers(doc["text"]))
+
     scored_docs = []
     for doc in corpus:
         doc_text = doc["text"]
         doc_norm = _normalize(doc_text)
         doc_words = set(doc_norm.split())
 
-        # Exact identifier match bonus (e.g. matching specific machine or batch)
-        identifier_matches = sum(1 for ident in query_identifiers if ident in doc_norm)
+        case_ids = identifiers_by_case[doc["case_id"]]
+
+        if query_identifiers:
+            if not query_identifiers.issubset(case_ids):
+                continue
+
+        identifier_matches = len(query_identifiers & case_ids)
         keyword_overlap = sum(1 for kw in query_keywords if kw in doc_words)
 
         if keyword_overlap == 0 and identifier_matches == 0:
@@ -151,6 +172,7 @@ def search_incidents(
     sliced = []
     for c in sorted_cases[:top_k]:
         clean_c = {k: v for k, v in c.items() if not k.startswith("_")}
+        clean_c["task_ids"] = sorted(clean_c["task_ids"])
         sliced.append(clean_c)
 
     return {
