@@ -218,3 +218,20 @@ label { display: grid; gap: 7px; color: var(--muted); font-size: .78rem; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
 }
+
+
+/* Task Board: prevent long transcript titles / internal UUIDs from squeezing columns. */
+.task-table { table-layout: fixed; min-width: 780px; }
+.task-table th:nth-child(1), .task-table td:nth-child(1) { width: 42%; }
+.task-table th:nth-child(2), .task-table td:nth-child(2) { width: 14%; }
+.task-table th:nth-child(3), .task-table td:nth-child(3) { width: 13%; }
+.task-table th:nth-child(4), .task-table td:nth-child(4) { width: 17%; }
+.task-table th:nth-child(5), .task-table td:nth-child(5) { width: 14%; }
+.task-table td { vertical-align: top; }
+.task-title-wrap { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+.task-title { min-width: 0; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow-wrap: anywhere; line-height: 1.45; }
+.task-edit-button { flex: none; background: transparent; border: 0; border-bottom: 1px solid currentColor; color: var(--muted); padding: 0 0 2px; font-size: .72rem; }
+.task-inline-editor { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.task-inline-editor input { width: 100%; min-width: 0; border: 1px solid var(--line-strong); padding: 8px; }
+.task-inline-editor button { border: 1px solid var(--line-strong); background: var(--paper); padding: 5px 9px; font-size: .72rem; }
+.case-link { display: inline-block; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; vertical-align: middle; }

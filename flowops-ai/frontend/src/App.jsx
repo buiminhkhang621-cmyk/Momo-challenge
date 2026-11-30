@@ -5,6 +5,13 @@ const TODAY = () => new Intl.DateTimeFormat("sv-SE").format(new Date());
 const STATUSES = ["TODO", "IN_PROGRESS", "DONE"];
 const STATUS_LABELS = { TODO: "To do", IN_PROGRESS: "In progress", DONE: "Done" };
 const isResolved = (x) => ["RESOLVED", "CLOSED"].includes(x);
+const NEXT_STATUS = { TODO: "IN_PROGRESS", IN_PROGRESS: "DONE", DONE: null };
+// Only shorten the label. Keep the full ID for API calls, database relations and links.
+function caseLabel(id) {
+  const value = String(id || "");
+  const match = /^CASE-([a-f0-9]{32})$/i.exec(value);
+  return match ? `CASE-${match[1].slice(0, 6).toUpperCase()}…${match[1].slice(-4).toUpperCase()}` : value;
+}
 
 export default function App({ onHome }) {
   const [view, setView] = useState("overview");
@@ -16,6 +23,8 @@ export default function App({ onHome }) {
   const [query, setQuery] = useState("");
   const [searchResults, setSearchResults] = useState(null);
   const [taskFilter, setTaskFilter] = useState("ALL");
+  const [editingTaskId, setEditingTaskId] = useState(null);
+  const [editingTitle, setEditingTitle] = useState("");
   const [chatInput, setChatInput] = useState("");
   const [chatResults, setChatResults] = useState([]);
   const [meetingText, setMeetingText] = useState("");
@@ -129,16 +138,38 @@ export default function App({ onHome }) {
         source_content: source,
       });
 
-      setNotice(`Saved ${result.case.case_id}`);
+      setNotice(`Saved ${caseLabel(result.case.case_id)}`);
       setProposal(null);
       setEditedCase(null);
       setEditedTasks([]);
+      setSearchResults(null);
 
       await refresh();
     });
   }
   function changeTaskStatus(task, status) {
+    if (NEXT_STATUS[task.status] !== status) {
+      setError("Invalid status transition. Please follow To do → In progress → Done.");
+      return;
+    }
     run(async () => { await endpoints.status(task.task_id, status); await refresh(); });
+  }
+  function startEditTask(task) {
+    setEditingTaskId(task.task_id);
+    setEditingTitle(task.title || "");
+  }
+  function saveTaskTitle(taskId) {
+    const title = editingTitle.trim();
+    if (!title || title.length > 250) {
+      setError("Task title must contain 1–250 characters.");
+      return;
+    }
+    run(async () => {
+      await endpoints.updateTask(taskId, { title });
+      setEditingTaskId(null);
+      setEditingTitle("");
+      await refresh();
+    });
   }
   function openAI(selected = "chat") { setMode(selected); setDrawer(true); setError(""); }
   useEffect(() => {
@@ -203,15 +234,42 @@ export default function App({ onHome }) {
         </div>
         <section className="records"><div className="section-title"><h2>Incident register</h2><button className="text-btn" onClick={() => openAI("meeting")}>+ Add meeting</button></div>
           <div className="table-wrap"><table><thead><tr><th>Incident</th><th>Status</th><th>Priority</th><th>Reference</th></tr></thead>
-            <tbody>{(searchResults ?? cases).map(c => <tr key={c.case_id}><td className="strong">{c.title}</td><td>{c.status?.replaceAll("_", " ")}</td><td>{c.priority}</td><td className="mono"><button className="case-link" type="button" onClick={() => openCase(c.case_id)}>{c.case_id}</button></td></tr>)}</tbody></table>
+            <tbody>{(searchResults ?? cases).map(c => <tr key={c.case_id}><td className="strong">{c.title}</td><td>{c.status?.replaceAll("_", " ")}</td><td>{c.priority}</td><td className="mono"><button className="case-link" type="button" onClick={() => openCase(c.case_id)} title={c.case_id} aria-label={`Open ${c.case_id}`}>{caseLabel(c.case_id)}</button></td></tr>)}</tbody></table>
             {(searchResults ?? cases).length === 0 && <div className="empty">{searchResults ? "No matching incidents." : "No incidents yet. Add meeting notes to get started."}</div>}
           </div>
         </section>
       </> : <>
         <div className="section-title heading"><h1>Task board</h1><button className="text-btn" onClick={refresh}>Refresh ↻</button></div>
         <div className="tabs" role="group" aria-label="Filter tasks">{["ALL", ...STATUSES].map(s => <button key={s} className={taskFilter === s ? "tab selected" : "tab"} onClick={() => setTaskFilter(s)}>{s === "ALL" ? "All" : STATUS_LABELS[s]}</button>)}</div>
-        <div className="table-wrap"><table><thead><tr><th>Task</th><th>Assigned</th><th>Due</th><th>Case</th><th>Status</th></tr></thead><tbody>
-          {visibleTasks.map(t => <tr key={t.task_id}><td className="strong">{t.title}</td><td>{t.assignee || "Unassigned"}</td><td className="mono">{t.due_date || "—"}</td><td className="mono"><button className="case-link" type="button" onClick={() => openCase(t.case_id)}>{t.case_id}</button></td><td><select aria-label={`Status for ${t.title}`} disabled={busy} value={t.status} onChange={e => changeTaskStatus(t, e.target.value)}>{STATUSES.map(s => <option key={s} value={s}>{STATUS_LABELS[s]}</option>)}</select></td></tr>)}
+        <div className="table-wrap"><table className="task-table"><thead><tr><th>Task</th><th>Assigned</th><th>Due</th><th>Case</th><th>Status</th></tr></thead><tbody>
+          {visibleTasks.map(t => <tr key={t.task_id}>
+            <td className="strong task-cell">
+              {editingTaskId === t.task_id ? (
+                <div className="task-inline-editor">
+                  <input aria-label="Edit task title" autoFocus maxLength={250} value={editingTitle}
+                    onChange={e => setEditingTitle(e.target.value)}
+                    onKeyDown={e => { if (e.key === "Enter") saveTaskTitle(t.task_id); if (e.key === "Escape") setEditingTaskId(null); }} />
+                  <button type="button" disabled={busy} onClick={() => saveTaskTitle(t.task_id)}>Save</button>
+                  <button type="button" disabled={busy} onClick={() => setEditingTaskId(null)}>Cancel</button>
+                </div>
+              ) : (
+                <div className="task-title-wrap">
+                  <span className="task-title" title={t.title}>{t.title}</span>
+                  <button className="task-edit-button" type="button" disabled={busy}
+                    aria-label={`Edit title for ${t.title}`} onClick={() => startEditTask(t)}>Edit</button>
+                </div>
+              )}
+            </td>
+            <td>{t.assignee || "Unassigned"}</td>
+            <td className="mono">{t.due_date || "—"}</td>
+            <td className="mono"><button className="case-link" type="button" title={t.case_id}
+              aria-label={`Open ${t.case_id}`} onClick={() => openCase(t.case_id)}>{caseLabel(t.case_id)}</button></td>
+            <td><select aria-label={`Status for ${t.title}`} disabled={busy || !NEXT_STATUS[t.status]}
+                value={t.status} onChange={e => changeTaskStatus(t, e.target.value)}>
+              <option value={t.status}>{STATUS_LABELS[t.status]}</option>
+              {NEXT_STATUS[t.status] && <option value={NEXT_STATUS[t.status]}>{STATUS_LABELS[NEXT_STATUS[t.status]]}</option>}
+            </select></td>
+          </tr>)}
         </tbody></table>{visibleTasks.length === 0 && <div className="empty">No tasks in this view.</div>}</div>
       </>}
     </main>
@@ -220,7 +278,7 @@ export default function App({ onHome }) {
       <div className="tabs"><button className={mode === "chat" ? "tab selected" : "tab"} onClick={() => setMode("chat")}>Search & ask</button><button className={mode === "meeting" ? "tab selected" : "tab"} onClick={() => setMode("meeting")}>Meeting intake</button></div>
       <div className="drawer-body">{mode === "chat" ? <>
         <p className="helper">Find previous incidents and outstanding work. Answers use saved records.</p>
-        {chatResults.map((r, i) => <div className="chat-result" key={i}><div className="eyebrow">YOU ASKED</div><p>{r.question}</p><div className="eyebrow">FLOWOPS</div><p>{r.answer}</p>{(r.citations || []).map((c, j) => <div className="source" key={j}>{c.case_id ? <button type="button" className="case-link" onClick={() => openCase(c.case_id)}>{c.case_id}</button> : <span>{c.title || "Reference"}</span>}{c.title && <p>{c.title}</p>}{(c.sources || []).map((s, k) => <p key={s.source_id || k}>Source {s.source_id || ""}: {s.excerpt}</p>)}</div>)}</div>)}        <form className="chat-form" onSubmit={doChat}><textarea aria-label="Ask about incidents" value={chatInput} onChange={e => setChatInput(e.target.value)} placeholder="Which issues came up with machine A?" rows={3}/><button className="btn primary" disabled={busy || !chatInput.trim()}>Search records ↗</button></form>
+        {chatResults.map((r, i) => <div className="chat-result" key={i}><div className="eyebrow">YOU ASKED</div><p>{r.question}</p><div className="eyebrow">FLOWOPS</div><p>{r.answer}</p>{(r.citations || []).map((c, j) => <div className="source" key={j}>{c.case_id ? <button type="button" className="case-link" onClick={() => openCase(c.case_id)} title={c.case_id} aria-label={`Open ${c.case_id}`}>{caseLabel(c.case_id)}</button> : <span>{c.title || "Reference"}</span>}{c.title && <p>{c.title}</p>}{(c.sources || []).map((s, k) => <p key={s.source_id || k}>Source {s.source_id || ""}: {s.excerpt}</p>)}</div>)}</div>)}        <form className="chat-form" onSubmit={doChat}><textarea aria-label="Ask about incidents" value={chatInput} onChange={e => setChatInput(e.target.value)} placeholder="Which issues came up with machine A?" rows={3}/><button className="btn primary" disabled={busy || !chatInput.trim()}>Search records ↗</button></form>
       </> : <>
         <p className="helper">Paste meeting notes or attach audio. Nothing is saved before approval.</p>
         <form onSubmit={analyze} className="intake-form"><label>Meeting date<input type="date" value={meetingDate} onChange={e => setMeetingDate(e.target.value)} required/></label>
@@ -264,8 +322,10 @@ export default function App({ onHome }) {
                   type="button"
                   className="case-link"
                   onClick={() => openCase(hit.case_id)}
+                  title={hit.case_id}
+                  aria-label={`Open ${hit.case_id}`}
                 >
-                  {hit.case_id}
+                  {caseLabel(hit.case_id)}
                 </button>
 
                 <p>{hit.title}</p>
@@ -299,7 +359,7 @@ export default function App({ onHome }) {
     {casePanel.open && <>
       <button className="scrim" aria-label="Close case details" onClick={() => setCasePanel({ open: false, loading: false, data: null, error: "" })}/>
       <aside className="drawer case-drawer" role="dialog" aria-modal="true" aria-label="Case details">
-        <header className="drawer-head"><div><div className="eyebrow">INCIDENT / SOURCE RECORD</div><h2>{casePanel.data?.case_id || "Case details"}</h2></div><button className="close" aria-label="Close case details" onClick={() => setCasePanel({ open: false, loading: false, data: null, error: "" })}>×</button></header>
+        <header className="drawer-head"><div><div className="eyebrow">INCIDENT / SOURCE RECORD</div><h2>{casePanel.data?.case_id ? caseLabel(casePanel.data.case_id) : "Case details"}</h2></div><button className="close" aria-label="Close case details" onClick={() => setCasePanel({ open: false, loading: false, data: null, error: "" })}>×</button></header>
         <div className="drawer-body">
           {casePanel.loading && <p role="status">Loading case...</p>}
           {casePanel.error && <p role="alert">{casePanel.error}</p>}

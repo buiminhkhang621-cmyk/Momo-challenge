@@ -34,6 +34,9 @@ export const endpoints = {
   analyze: form => api("/api/meetings/analyze", { method: "POST", body: form }),
   check: body => api("/api/readiness/check", { method: "POST", body }),
   approve: body => api("/api/cases/approve", { method: "POST", body }),
+  updateTask: (id, changes) => api(`/api/tasks/${encodeURIComponent(id)}`, {
+    method: "PATCH", body: changes,
+  }),
   status: (id, status) => api(`/api/tasks/${encodeURIComponent(id)}/status`, {
     method: "PATCH", body: { status, actor: "Demo reviewer" },
   }),
