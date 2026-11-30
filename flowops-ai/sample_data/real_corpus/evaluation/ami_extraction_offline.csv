@@ -1,0 +1,241 @@
+﻿meeting_id,start_sentence,gold_action,pred_action,gold_examples,predicted_tasks,engine,latency_ms,error,transcript
+TS3007c,912,1,0,"The the industrial uh development uh centre and uh user interface uh will work together on a prototype. | And uh will drawing it on the SMARTboard. | And um, the marketing expert will uh will uh ke he will be keeping busy with the product uh evaluation.",[],offline,0.6,,"A: The master class?
+D: Ronald Betenberg?
+A: Franz Mehler's.
+D: Okay, thanks.
+A: Uh, very special, uh next uh session.
+A: Uh idea that you uh
+A: The the industrial uh development uh centre and uh user interface uh will work together on a prototype.
+A: And uh will drawing it on the SMARTboard.
+A: So that's a kinda new uh thing.
+D: Ah.
+A: And um, the marketing expert will uh will uh ke he will be keeping busy with the product uh evaluation.
+A: But the most uh specific instructions will be sent to you by email."
+ES2004b,840,1,0,What would you specifically like marketing to look at before the next meeting?,[],offline,0.1,,"B: And different from what's out there.
+A: I think
+D: Okay.
+B: Yep, I think that's us.
+D: What would you specifically like marketing to look at before the next meeting?
+A: True.
+C: Okay.
+D: Or shall I just sort of generally look at all the issues involved?
+B: I think you might get guidance,
+B: But um
+B: I th
+B: Instruction manuals,"
+TS3007d,1428,1,0,That's that's what I'm gonna write b between now.,[],offline,0.1,,"B: Yeah.
+A: Real Reaction, yeah.
+B: You can ask your personal
+A: Okay, so uh anybody uh misses something here about uh
+B: Yeah, the end conclusion.
+B: But uh
+A: Yeah, okay,
+A: That's that's what I'm gonna write b between now.
+D: Okay. Still the end conclusion. That's all, I think.
+A: But, i in here nothing uh
+B: Um, the decision to make um the buttons on the top, and the menu on the
+A: Mm-hmm. Yes."
+ES2004a,456,0,0,,[],offline,0.1,,"B: And the Telewest remote controls are silver plastic,
+B: Which looks a bit smarter,
+D: Right.
+B: So yeah I guess that's stuff we can think about.
+D: Okay.
+B: Okay, so let's break it up there.
+D: 'Kay.
+B: Okay?
+C: Okay.
+B: So, see you in half an hour.
+D: Do we go back to our room? Yep?
+B: I think so, yeah."
+ES2014d,1128,1,0,"Uh, don't forget to complete final questionnaire and meeting summary. | I think that we've got two questionnaires | And a report on the last meeting.",[],offline,0.1,,"A: Yes.
+A: Is the project evaluated,
+A: Yes.
+A: Uh, don't forget to complete final questionnaire and meeting summary.
+A: Then celebration.
+B: . Is that everything?
+D: Hmm?
+D: I think that we've got two questionnaires
+D: And a report on the last meeting.
+A: Yeah.
+A: Uh, so we don't re
+A: So really"
+IS1009d,696,0,0,,[],offline,0.1,,"D: I think you've done a good job, Miss leader.
+B: Yes, yes you've done a good job.
+C: Yeah, yeah, definitely.
+A: And I think team work I think was very very good,
+D: Yeah I d I do too I think we worked well together as a team, yeah. Mm-hmm.
+A: I think we really
+C: Mm-hmm.
+C: Yeah.
+A: Yeah.
+C: Yeah.
+A: Mm-hmm.
+A: And uh I think we"
+TS3003c,684,1,0,"It's important that the corporate design image uh is going to be in the remote. | So check out the corporate website maybe. | The user interface design, it's the same story. | And product evaluation. | So the Industrial Designer and User Interface Designer are going to work together on this one.",[],offline,0.1,,"D: Friendly on the eye.
+A: 'Kay.
+A: Supplements. That's okay.
+A: Where's my mouse?
+A: Then We've got a general idea of the concepts and the materials we're going to use.
+A: So now
+A: For the next meeting uh we'll have to look at the look-and-feel design.
+A: It's important that the corporate design image uh is going to be in the remote.
+A: So check out the corporate website maybe.
+A: The user interface design, it's the same story.
+A: And product evaluation.
+A: So the Industrial Designer and User Interface Designer are going to work together on this one."
+TS3003a,60,0,0,,[],offline,0.1,,"A: Aquaintance is a point we've done a bit.
+A: Um have you all seen the corporate website already?
+D: Yep. Visit it.
+B: Yep.
+A: Yeah.
+A: Have you seen any flaws in it?
+A: I think I found one.
+A: No?
+B: Hmm?
+D: Can't say I paid much attention to it,
+A: I can see if it works this way.
+A: No, it doesn't work here."
+TS3007b,912,1,0,You all uh have the the questionnaire again about uh the after work.,[],offline,0.1,,"B: And use an image if possible.
+D: Huh, image?
+B: J_ PEG.
+C: G_
+C: Yeah, J_ PEG.
+B: J_ PEG. Yeah, it's better
+D: Paper size A_ four. Uh screen size. In this directory.
+B: Yeah.
+C: N oh.
+B: Oh yeah,
+B: It's not connected to the
+A: You all uh have the the questionnaire again about uh the after work."
+IS1009c,264,0,0,,[],offline,0.1,,"C: When you look at the uh um remote controller uh it's it's it
+C: This is a normal remote controller.
+D: Mm-hmm.
+C: And to the next slide, please.
+C: And where we had a a few buttons and all.
+C: And uh if you open the remote controller you have this circui circuit board and few electronic components,
+D: Mm-hmm.
+C: Like you can see a chip there which is having eighteen pins,
+D: Mm-hmm.
+A: Mm-hmm.
+C: And also a capac uh a capacitor, three resistors and also a resonator
+C: Uh um mm yeah,"
+IS1009c,504,1,0,"And uh the U_I_D_ is supposed to uh come up with the user interface design, | And the marketing expert with the product evaluation. | In this phase, the two of you, Jana and Francine, have to work together on a prototype using modelling clay, it says here. | You will receive specific instructions will be sent to you by your coaches.",[],offline,0.1,,"A: And the uh I_D_ is to
+A: This is the individual actions to be taken until then,
+A: To have the look and feel design,
+A: And uh the U_I_D_ is supposed to uh come up with the user interface design,
+C: Mm-hmm.
+A: And the marketing expert with the product evaluation.
+D: Okay.
+A: In this phase, the two of you, Jana and Francine, have to work together on a prototype using modelling clay, it says here.
+B: Okay.
+A: You will receive specific instructions will be sent to you by your coaches.
+C: Mm-hmm.
+B: Okay."
+TS3003a,468,1,0,And we can all work uh on our own projects.,[],offline,0.1,,"A: Okay,
+A: Then I'll put the minutes from this meeting in the project folder,
+A: And then we can all work.
+A: Finish meeting now.
+D: Okay.
+A: Okay.
+A: And we can all work uh on our own projects.
+D: Aye sir.
+A: Okay
+A: Then I'll meet you in about a half an hour, I think.
+D: Half an hour.
+C: Okay."
+ES2004a,420,1,0,So we're all gonna go off and do our individual things. Um | And then we'll come back and liaise again,[],offline,0.1,,"B: Um, right, okay
+B: We've got half an hour before the next meeting,
+B: So we're all gonna go off and do our individual things. Um
+B: I think that's probably about it
+B: And then we'll come back and liaise again
+C: Yeah.
+B: And I get to do another fantastic PowerPoint presentation.
+C: Just just a quick thing about the um
+B: Sure.
+C: About what you're saying about the uh does does it need to be fashionable?
+C: The sort of
+C: I I had a quick look at the company website"
+TS3007d,1092,0,0,,[],offline,0.1,,"D: I don't know what I mean.
+D: Oh, I have some figure.
+D: Here.
+D: The eva the evaluation,
+A: Oh.
+A: Oh yeah.
+D: The mm the mean uh number is uh one point eight one point eight six.
+A: That's interesting.
+D: So that's fairly uh fairly good, I think.
+A: Okay,
+B: Yeah.
+A: Because what does it mean?"
+ES2014b,336,0,0,,[],offline,0.2,,"D: A design which looks high-tech, basically.
+D: Um and that we should come up with fewer buttons than most of the controls on the market,
+D: And we should sort of concentrate on the channels and sort of power, and also volume and that sort of thing, as as Louisa said.
+D: Um we could maybe come up with a menu, a sort of a an L_C_D_ menu for other functions on the remote control.
+D: That's worth thinking about.
+D: Um and maybe we could think about speech recognition as well,
+D: Because um sort of young people are perhaps the ones that are gonna buy buy our new product if we aim it at sort of you know sort of a high-tech design.
+D: That that might be the market that we're we're looking for.
+D: And we could maybe think about using speech recogniti recognition as a way to find the remote control if it's lost in a room, rather than sort of um having it to speech recognition to change the channels.
+D: 'Cause there's a problem with that in that the television makes noise,
+D: So it could end up talking to itself and changing its channel.
+B: Mm."
+ES2004c,816,0,0,,[],offline,0.1,,"B: Sort of beige and black
+D: Mm-hmm.
+B: Um so you either want something that goes with that,
+B: Which is what's on the market anyway,
+D: Mm-hmm.
+D: Mm-hmm.
+B: Or you want something that contrasts as
+C: Mm.
+B: You know like you get clocks now that are more of a talking point than an actual clock because they're so interesting and
+D: Mm-hmm.
+D: Yeah.
+D: I'm just kind of pushing at that to see if you came out with anything else,"
+ES2014a,0,0,0,,[],offline,0.1,,"A: Right, so
+A: Start of the first meeting.
+D: Mm-hmm.
+A: Uh.
+A: Right, so agenda of the first meeting.
+A: Where we uh We have twenty five minutes for this meeting.
+B: Okay.
+A: We uh are to get acquainted.
+A: So does everyone want to say who they are?
+A: That seem sensible?
+D: Yeah.
+D: I'm Robin."
+ES2004b,60,0,0,,[],offline,0.1,,"C: And, you don't need to send very much information.
+C: Um, most of them are powered by some form of battery.
+C: Now our one, I'm I'm not sure whether we want to look at the size issue
+C: Because most of them are powered by triple A_ batteries
+C: But those can be quite bulky
+C: So I d I didn't know if you wanted to look at something else um so we could shrink down the size of the control.
+D: Mm-hmm.
+D: Could I can I interject to ask a question there,
+B: Mm-hmm.
+C: Yeah sure.
+D: Is that appropriate?
+D: You're saying the triple A_ batteries are small or the surrounding it?"
+TS3007a,288,0,0,,[],offline,0.1,,"D: Here you go.
+B: Yeah.
+B: Um
+B: How did it work?
+A: Format?
+B: Performance?
+A: And then you have the the current colour,
+A: You can change.
+A: So no red or green.
+B: And a pen?
+A: And uh line uh width.
+A: I had five."
+TS3003d,996,1,0,I think I'm going to make our final presentation now.,[],offline,0.1,,"A: Hmm. My Documents.
+B: Uh maybe uh they will save it.
+B: So uh
+A: Yeah,
+A: I'll just put it in My Documents
+D: Yeah, it probably will.
+A: And uh
+A: That's okay.
+A: Okay.
+A: I think I'm going to make our final presentation now.
+D: Oh yeah,
+D: You're supposed to make a final"

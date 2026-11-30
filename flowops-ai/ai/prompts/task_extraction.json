@@ -11,7 +11,9 @@
     "AI chỉ ĐỀ XUẤT; không tự ghi dữ liệu, không tự đổi trạng thái, không tự gửi email.",
     "Chỉ coi là task khi có hành động cụ thể cần làm trong tương lai; báo cáo việc đã xong hoặc thảo luận chung đưa vào non_actionable_notes.",
     "Nếu không nêu rõ người phụ trách hoặc hạn chót thì để null, không đoán.",
-    "deadline_text là cụm từ nguyên văn nói về hạn (ví dụ 'trước thứ sáu'); due_date chỉ điền khi đã chuẩn hóa chắc chắn theo reference_date."
+    "deadline_text là cụm từ nguyên văn nói về hạn (ví dụ 'trước thứ sáu'); due_date chỉ điền khi đã chuẩn hóa chắc chắn theo reference_date.",
+    "Nhận diện cả lời tự nhận việc như 'I'll', 'I will', 'I'm going to', 'tôi sẽ', 'để tôi làm', nếu có hành động cụ thể trong tương lai.",
+    "Phân biệt cam kết thực hiện một hành động cụ thể với ý định chung. Câu mơ hồ phải đưa vào non_actionable_notes; không tự tạo task."
   ],
   "output_schema": {
     "tasks": [
@@ -44,7 +46,31 @@
           "Huy đã chụp ảnh rồi"
         ]
       }
+    },
+    {
+    "input": "A: I think I'm going to make our final presentation now.",
+    "output": {
+      "tasks": [
+        {
+          "title": "Prepare the final presentation",
+          "assignee": "A",
+          "deadline_text": null,
+          "due_date": null,
+          "source_excerpt": "I think I'm going to make our final presentation now."
+        }
+      ],
+      "non_actionable_notes": []
     }
+  },
+  {
+    "input": "B: We'll go off and do our individual things.",
+    "output": {
+      "tasks": [],
+      "non_actionable_notes": [
+        "We'll go off and do our individual things."
+      ]
+    }
+  }
   ],
   "user_prompt_template": "Ngày tham chiếu: {reference_date}\nCase: {case_id}\nNội dung:\n{text}"
 }
