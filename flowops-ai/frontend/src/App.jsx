@@ -1,5 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { endpoints } from "./api.js";
+import IncidentMemoryGraph from "./IncidentMemoryGraph.jsx";
+import ReadinessEvidenceReview from "./ReadinessEvidenceReview.jsx";
+import LiveMeeting from "./LiveMeeting.jsx";
 
 const TODAY = () => new Intl.DateTimeFormat("sv-SE").format(new Date());
 const STATUSES = ["TODO", "IN_PROGRESS", "DONE"];
@@ -17,6 +20,7 @@ export default function App({ onHome }) {
   const [view, setView] = useState("overview");
   const [drawer, setDrawer] = useState(false);
   const [mode, setMode] = useState("chat");
+  const [liveActive, setLiveActive] = useState(false);
   const [cases, setCases] = useState([]);
   const [tasks, setTasks] = useState([]);
   const [attention, setAttention] = useState(null);
@@ -72,6 +76,11 @@ export default function App({ onHome }) {
       setChatInput("");
     });
   }
+  function applyMeetingProposal(r) {
+    setProposal(r);
+    setEditedCase({ title: r.proposed_case?.title || "", description: r.proposed_case?.description || "", category: r.proposed_case?.category || "GENERAL", priority: r.proposed_case?.priority || "MEDIUM" });
+    setEditedTasks((r.proposed_tasks || []).filter(t => t.routing_label !== "AI_READ_ONLY").map(t => ({ title: t.title || "", description: t.description || null, assignee: t.assignee || "", due_date: t.due_date || "", source_excerpt: t.source_excerpt || null })));
+  }
   function analyze(e) {
     e.preventDefault();
     if (!meetingText.trim() && !meetingFile) return setError("Nhập transcript hoặc chọn audio.");
@@ -80,10 +89,22 @@ export default function App({ onHome }) {
       form.set("meeting_date", meetingDate);
       if (meetingText.trim()) form.set("transcript", meetingText.trim());
       if (meetingFile) form.set("file", meetingFile);
-      const r = await endpoints.analyze(form);
-      setProposal(r);
-      setEditedCase({ title: r.proposed_case?.title || "", description: r.proposed_case?.description || "", category: r.proposed_case?.category || "GENERAL", priority: r.proposed_case?.priority || "MEDIUM" });
-      setEditedTasks((r.proposed_tasks || []).filter(t => t.routing_label !== "AI_READ_ONLY").map(t => ({ title: t.title || "", description: t.description || null, assignee: t.assignee || "", due_date: t.due_date || "", source_excerpt: t.source_excerpt || null })));
+      applyMeetingProposal(await endpoints.analyze(form));
+    });
+  }
+  function handleLiveTranscript(transcript) {
+    // Live ASR is read-only. Analyze text using the existing human-review pipeline.
+    setMeetingText(transcript);
+    setMeetingFile(null);
+    setProposal(null);
+    setEditedCase(null);
+    setEditedTasks([]);
+    setMode("meeting");
+    run(async () => {
+      const form = new FormData();
+      form.set("meeting_date", meetingDate);
+      form.set("transcript", transcript);
+      applyMeetingProposal(await endpoints.analyze(form));
     });
   }
   function approve() {
@@ -172,14 +193,21 @@ export default function App({ onHome }) {
     });
   }
   function openAI(selected = "chat") { setMode(selected); setDrawer(true); setError(""); }
+  function closeAI() {
+    if (liveActive) {
+      setError("End the live meeting before closing the assistant.");
+      return;
+    }
+    setDrawer(false);
+  }
   useEffect(() => {
     if (!drawer && !casePanel.open) return undefined;
     const handleEscape = (event) => {
-      if (event.key === "Escape") { setDrawer(false); setCasePanel({ open: false, loading: false, data: null, error: "" }); }
+      if (event.key === "Escape") { if (!liveActive) setDrawer(false); setCasePanel({ open: false, loading: false, data: null, error: "" }); }
     };
     window.addEventListener("keydown", handleEscape);
     return () => window.removeEventListener("keydown", handleEscape);
-  }, [drawer, casePanel.open]);
+  }, [drawer, casePanel.open, liveActive]);
 
   async function openCase(caseId) {
     if (!caseId) return;
@@ -232,7 +260,7 @@ export default function App({ onHome }) {
             <div className="legend"><span><i className="dot resolved"/>Resolved {resolved}</span><span><i className="dot active"/>Active {active}</span><span><i className="dot open"/>Open {open}</span></div>
           </section>
         </div>
-        <section className="records"><div className="section-title"><h2>Incident register</h2><button className="text-btn" onClick={() => openAI("meeting")}>+ Add meeting</button></div>
+        <section className="records"><div className="section-title"><h2>Incident register</h2><div><button className="text-btn" onClick={() => openAI("live")}>● Live meeting</button><button className="text-btn" onClick={() => openAI("meeting")}>+ Add meeting</button></div></div>
           <div className="table-wrap"><table><thead><tr><th>Incident</th><th>Status</th><th>Priority</th><th>Reference</th></tr></thead>
             <tbody>{(searchResults ?? cases).map(c => <tr key={c.case_id}><td className="strong">{c.title}</td><td>{c.status?.replaceAll("_", " ")}</td><td>{c.priority}</td><td className="mono"><button className="case-link" type="button" onClick={() => openCase(c.case_id)} title={c.case_id} aria-label={`Open ${c.case_id}`}>{caseLabel(c.case_id)}</button></td></tr>)}</tbody></table>
             {(searchResults ?? cases).length === 0 && <div className="empty">{searchResults ? "No matching incidents." : "No incidents yet. Add meeting notes to get started."}</div>}
@@ -273,13 +301,13 @@ export default function App({ onHome }) {
         </tbody></table>{visibleTasks.length === 0 && <div className="empty">No tasks in this view.</div>}</div>
       </>}
     </main>
-    {drawer && <><button className="scrim" aria-label="Close assistant" onClick={() => setDrawer(false)}/><aside className="drawer" role="dialog" aria-modal="true" aria-label="FlowOps assistant">
-      <header className="drawer-head"><div><div className="eyebrow">FLOWOPS / ASSISTANT</div><h2>AI workspace</h2></div><button className="close" aria-label="Close" onClick={() => setDrawer(false)}>×</button></header>
-      <div className="tabs"><button className={mode === "chat" ? "tab selected" : "tab"} onClick={() => setMode("chat")}>Search & ask</button><button className={mode === "meeting" ? "tab selected" : "tab"} onClick={() => setMode("meeting")}>Meeting intake</button></div>
+    {drawer && <><button className="scrim" aria-label="Close assistant" onClick={closeAI}/><aside className="drawer" role="dialog" aria-modal="true" aria-label="FlowOps assistant">
+      <header className="drawer-head"><div><div className="eyebrow">FLOWOPS / ASSISTANT</div><h2>AI workspace</h2></div><button className="close" aria-label="Close" onClick={closeAI}>×</button></header>
+      <div className="tabs"><button disabled={liveActive} className={mode === "chat" ? "tab selected" : "tab"} onClick={() => setMode("chat")}>Search & ask</button><button disabled={liveActive} className={mode === "meeting" ? "tab selected" : "tab"} onClick={() => setMode("meeting")}>Meeting intake</button><button className={mode === "live" ? "tab selected" : "tab"} onClick={() => setMode("live")}>Live meeting</button></div>
       <div className="drawer-body">{mode === "chat" ? <>
         <p className="helper">Find previous incidents and outstanding work. Answers use saved records.</p>
         {chatResults.map((r, i) => <div className="chat-result" key={i}><div className="eyebrow">YOU ASKED</div><p>{r.question}</p><div className="eyebrow">FLOWOPS</div><p>{r.answer}</p>{(r.citations || []).map((c, j) => <div className="source" key={j}>{c.case_id ? <button type="button" className="case-link" onClick={() => openCase(c.case_id)} title={c.case_id} aria-label={`Open ${c.case_id}`}>{caseLabel(c.case_id)}</button> : <span>{c.title || "Reference"}</span>}{c.title && <p>{c.title}</p>}{(c.sources || []).map((s, k) => <p key={s.source_id || k}>Source {s.source_id || ""}: {s.excerpt}</p>)}</div>)}</div>)}        <form className="chat-form" onSubmit={doChat}><textarea aria-label="Ask about incidents" value={chatInput} onChange={e => setChatInput(e.target.value)} placeholder="Which issues came up with machine A?" rows={3}/><button className="btn primary" disabled={busy || !chatInput.trim()}>Search records ↗</button></form>
-      </> : <>
+      </> : mode === "live" ? <LiveMeeting onComplete={handleLiveTranscript} onActiveChange={setLiveActive} disabled={busy} /> : <>
         <p className="helper">Paste meeting notes or attach audio. Nothing is saved before approval.</p>
         <form onSubmit={analyze} className="intake-form"><label>Meeting date<input type="date" value={meetingDate} onChange={e => setMeetingDate(e.target.value)} required/></label>
           <label>Meeting transcript<textarea rows={6} placeholder="Machine A is vibrating. Lan will inspect it on Friday..." value={meetingText} onChange={e => setMeetingText(e.target.value)}/></label>
@@ -341,16 +369,16 @@ export default function App({ onHome }) {
             <strong>Action items</strong>
 
             {(item.output?.action_items || []).map((task, index) => (<p key={index}>{index + 1}. {task.title}{" — "}{task.assignee || "Unassigned"}{" · "}{task.due_date || "No deadline"}</p>))}<p className="helper">Draft based on meeting notes.</p></div>)}</div>))}</section>)}
-        {proposal && editedCase && <section className="review"><div className="eyebrow">REVIEW BEFORE SAVING</div><h3>Proposed incident</h3>
-          <label>Title<input value={editedCase.title} onChange={e => setEditedCase(v => ({...v, title:e.target.value}))}/></label>
-          <label>Description<textarea rows={3} value={editedCase.description} onChange={e => setEditedCase(v => ({...v, description:e.target.value}))}/></label>
-          <p className="helper">Category: {editedCase.category} · Priority: {editedCase.priority}</p>
-          <h3>Human tasks ({editedTasks.length})</h3>
-          {editedTasks.map((t,i) => <div className="review-task" key={i}><input aria-label="Task title" value={t.title} onChange={e => setEditedTasks(ts => ts.map((x,j) => i === j ? {...x, title:e.target.value} : x))}/><div className="two-input"><input aria-label="Assignee" placeholder="Assignee" value={t.assignee} onChange={e => setEditedTasks(ts => ts.map((x,j) => i === j ? {...x, assignee:e.target.value} : x))}/><input aria-label="Due date" type="date" value={t.due_date} onChange={e => setEditedTasks(ts => ts.map((x,j) => i === j ? {...x, due_date:e.target.value} : x))}/></div></div>)}
-          <div className="source">Source: meeting transcript · {proposal.transcript_segments?.length || 0} segments</div>
-          <button className="btn primary full" disabled={busy || !editedCase?.title?.trim()} onClick={approve}>Approve & save</button>
-          <p className="helper">AI suggestions are drafts. Only this action writes to the database.</p>
-        </section>}
+        {proposal && <IncidentMemoryGraph proposal={proposal} draftTitle={editedCase?.title} onOpenCase={openCase} caseLabel={caseLabel} />}
+        {proposal && editedCase && <ReadinessEvidenceReview
+          proposal={proposal}
+          editedCase={editedCase}
+          editedTasks={editedTasks}
+          onCaseChange={(changes) => setEditedCase((previous) => ({ ...previous, ...changes }))}
+          onTaskChange={(index, changes) => setEditedTasks((previous) => previous.map((task, i) => i === index ? { ...task, ...changes } : task))}
+          onApprove={approve}
+          busy={busy}
+        />}
       </>}
       </div>
       {busy && <div role="status" className="loading">Working...</div>}

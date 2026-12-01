@@ -1,8 +1,61 @@
+# Python environments
 .venv/
 venv/
 env/
+
+# Python cache
 __pycache__/
 *.py[cod]
-*.db
-uploads/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Environment variables / secrets
 .env
+.env.*
+!.env.example
+
+# Database
+*.db
+*.sqlite
+*.sqlite3
+*.db-journal
+*.db-wal
+*.db-shm
+
+# Uploaded files
+uploads/
+backend/uploads/
+*.tmp
+
+# AI models & caches
+models/
+checkpoints/
+hf_cache/
+huggingface_cache/
+*.safetensors
+*.ckpt
+*.pt
+*.pth
+
+# Frontend (React + Vite)
+node_modules/
+frontend/dist/
+dist/
+.vite/
+
+# IDE & OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+logs/
+
+# Temporary files
+tmp/
+temp/

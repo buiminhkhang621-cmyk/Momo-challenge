@@ -1,0 +1,25 @@
+BF079	<id>
+REPLACE	replace
+AIR	air
+CON	conditioner
+COMPRESSOR	compressor
+
+WJ525	<id>
+P/BRAKE	park brake
+FAULT	fault
+
+MB119	<id>
+REPAIR	repair
+BRAKE	brake
+FAULT	fault
+
+ZA339	<id>
+REPL	replace
+A/C	air conditioner
+COMPRESSOR	compressor
+
+XH531	<id>
+REPAIR	repair
+BUCKET	bucket
+IN	in
+W/SHOP	workshop

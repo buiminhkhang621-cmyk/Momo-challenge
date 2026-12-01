@@ -16,7 +16,7 @@ from backend.services.errors import ServiceValidationError
 from backend.services.incident_search_service import search_incidents
 from backend.services.traceability_service import get_task_source_refs
 from backend.services.readiness_service import evaluate_case_readiness
-from backend.services.followup_service import get_attention_items
+from backend.services.followup_service import get_attention_items, _get_current_vn_date
 
 router = APIRouter(tags=["Operations & Integration"])
 
@@ -83,14 +83,15 @@ def _sqlite_rag_search(db, query, status_filter, top_k):
             db, case_id=case.id
         )
 
-        sources = (
-            [{
-                "source_id": hit["source_id"],
-                "source_type": hit["source_type"],
-                "excerpt": hit["excerpt"],
-            }]
-            if hit["source_id"] else []
-        )
+        # Only use persisted evidence snippets that matched the query.
+        sources = [
+            {
+                "source_id": ref["source_id"],
+                "source_type": ref["source_type"],
+                "excerpt": ref["excerpt"],
+            }
+            for ref in hit.get("citations", [])
+        ]
 
         items.append({
             **hit,
@@ -118,7 +119,7 @@ def search_cases_rag(payload: CaseSearchRequest, db: Session = Depends(get_db)):
 
     def _primary() -> Dict[str, Any]:
         return _sqlite_rag_search(
-        db, clean_query, payload.status, payload.top_k
+            db, clean_query, payload.status, payload.top_k
         )
 
     data, router_warnings, meta = ai_router.execute(
@@ -370,7 +371,11 @@ def _compute_followup_tasks(
     cutoff = reference_date + timedelta(days=due_within_days)
     open_tasks = (
         db.query(Task)
-        .filter(Task.status != "DONE")
+        .join(Case, Task.case_id == Case.id)
+        .filter(
+            Task.status != "DONE",
+            Case.status.notin_(["CLOSED", "RESOLVED"]),
+        )
         .order_by(Task.created_at.desc())
         .all()
     )
@@ -422,7 +427,7 @@ def list_followup_tasks(
     db: Session = Depends(get_db),
 ):
     """Liệt kê các Task quá hạn, sắp đến hạn, thiếu deadline hoặc chưa có người phụ trách."""
-    ref_date = date.today()
+    ref_date = _get_current_vn_date()
     if reference_date:
         parsed = _to_date(reference_date)
         if parsed is None:
@@ -487,7 +492,7 @@ def ai_chat_orchestrator(payload: AIChatRequest, db: Session = Depends(get_db)):
 
     def _run_skill() -> Dict[str, Any]:
         if routed_skill == "follow_up":
-            fu = _compute_followup_tasks(db, due_within_days=3, reference_date=date.today())
+            fu = _compute_followup_tasks(db, due_within_days=3, reference_date=_get_current_vn_date())
             s = fu["summary"]
             answer = (
                 f"Hiện có {s['overdue_count']} task quá hạn, {s['due_soon_count']} task sắp hạn "

@@ -136,7 +136,14 @@ def get_task_source_refs(
             "sources": [],
         }
 
-    trace_status = "VERIFIED_EXCERPT" if verified and excerpt else "CASE_LEVEL_ONLY"
+    # Never trust stale Event flags without comparing against the persisted Source.
+    # An excerpt may have been edited, removed, or invalidated after approval.
+    normalized_excerpt = " ".join(str(excerpt or "").split())
+    normalized_source = " ".join(str(source.content or "").split())
+    verified = bool(
+        verified and normalized_excerpt and normalized_excerpt in normalized_source
+    )
+    trace_status = "VERIFIED_EXCERPT" if verified else "CASE_LEVEL_ONLY"
     return {
         "task_id": task_id,
         "case_id": case_id,
@@ -145,7 +152,7 @@ def get_task_source_refs(
             {
                 "source_id": source.id,
                 "source_type": source.source_type,
-                "excerpt": excerpt,
+                "excerpt": excerpt if verified else None,
                 "verified": verified,
                 "source_created_at": source.created_at.isoformat() if source.created_at else None,
             }

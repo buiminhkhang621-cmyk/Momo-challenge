@@ -1,0 +1,16 @@
+.live-meeting { display: grid; gap: 14px; padding: 14px 0 20px; }
+.live-meeting .live-head { display: flex; justify-content: space-between; align-items: start; gap: 10px; }
+.live-meeting .live-head h3 { margin: 4px 0 0; font-size: 1.1rem; }
+.live-pill { padding: 6px 10px; border-radius: 999px; border: 1px solid #d9dce1; color: #545d68; font-size: 11px; white-space: nowrap; }
+.live-pill.is-live { border-color: #f7c5c5; background: #fff3f3; color: #ac2727; }
+.live-controls { border: 1px solid #e5e8ed; border-radius: 14px; padding: 14px; display: flex; align-items: center; justify-content: space-between; gap: 14px; }
+.live-controls .btn { min-width: 130px; }
+.live-time { font-size: 1.6rem; font-variant-numeric: tabular-nums; letter-spacing: -.03em; }
+.live-progress { font-size: 12px; color: #5c6470; margin: -4px 0 0; }
+.live-error { border: 1px solid #f1b2b2; border-radius: 10px; padding: 12px; color: #a32828; background: #fff7f7; line-height: 1.45; font-size: 13px; }
+.live-transcript { min-height: 150px; max-height: 370px; overflow-y: auto; border: 1px solid #e6e9ef; border-radius: 12px; padding: 14px; }
+.live-transcript ol { padding: 0; margin: 10px 0 0; list-style: none; }
+.live-transcript li { display: grid; grid-template-columns: 38px 1fr; gap: 10px; align-items: start; padding: 9px 0; border-top: 1px solid #edf0f3; font-size: 13px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
+.live-clip-index { color: #8d939b; font-size: 11px; font-family: ui-monospace, Consolas, monospace; }
+.live-raw summary { font-size: 12px; cursor: pointer; }
+.live-raw textarea { width: 100%; margin-top: 10px; resize: vertical; padding: 10px; box-sizing: border-box; border: 1px solid #e3e6eb; border-radius: 8px; }

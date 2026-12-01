@@ -20,6 +20,7 @@ from backend.integrations.asr_adapter import (
     transcribe_meeting_input,
 )
 from backend.models.case import Case
+from backend.services.incident_search_service import search_incidents
 from backend.services.errors import ServiceValidationError
 from backend.services.ai_task_executor import execute_safe_task
 
@@ -62,31 +63,26 @@ def _validate_audio_bytes(content: bytes, ext: str) -> None:
 
 
 def _find_similar_cases_in_db(db: Session, query_text: str, top_k: int = 3) -> List[Dict[str, Any]]:
-    """Tìm nhanh Case đã có trong ngân hàng Case để phục vụ Task Routing (phần dễ làm trước)."""
-    tokens = {w.lower() for w in query_text.split() if len(w) >= 3}
-    if not tokens:
-        return []
+    """Use the same grounded retrieval as AI Chat and /api/search/cases.
 
-    cases = db.query(Case).order_by(Case.created_at.desc()).limit(100).all()
-    scored: List[Dict[str, Any]] = []
-    for c in cases:
-        haystack = f"{c.title or ''} {c.description or ''} {c.category or ''}".lower()
-        matched = sorted(t for t in tokens if t in haystack)
-        if not matched:
-            continue
-        score = round(len(matched) / max(len(tokens), 1), 3)
-        scored.append(
-            {
-                "case_id": c.id,
-                "title": c.title,
-                "status": str(c.status),
-                "priority": str(c.priority),
-                "match_score": score,
-                "matched_keywords": matched[:8],
-            }
-        )
-    scored.sort(key=lambda item: item["match_score"], reverse=True)
-    return scored[:top_k]
+    Keep the legacy meeting response keys for frontend compatibility.
+    `match_score` is null because lexical rank is not calibrated similarity.
+    """
+    result = search_incidents(db, query_text=query_text, top_k=top_k)
+    items = []
+    for hit in result["results"]:
+        case = db.get(Case, hit["case_id"])
+        items.append({
+            "case_id": hit["case_id"],
+            "title": hit["title"],
+            "status": hit["status"],
+            "priority": case.priority if case else None,
+            "match_score": None,
+            "source_id": hit["source_id"],
+            "excerpt": hit["excerpt"],
+            "sources": hit["citations"],
+        })
+    return items
 
 
 
@@ -183,35 +179,45 @@ def analyze_meeting_record(
             "size_bytes": len(content),
         }
 
-    # Bước 1: ASR qua Safe Router
-    asr_result, asr_router_warnings, asr_meta = ai_router.execute(
-        skill="asr_meeting",
-        primary_fn=lambda: transcribe_meeting_input(
-            audio_path=saved_audio_path,
-            transcript_text=clean_transcript,
-            meeting_date=parsed_date,
-        ),
-        fallback_fn=lambda: transcribe_meeting_input(
-            audio_path=None,
-            transcript_text=clean_transcript,
-            meeting_date=parsed_date,
-        ),
-    )
+    # Bước 1: ASR qua Safe Router. The local audio file is ephemeral:
+    # always delete it after ASR, including if transcription failed.
+    try:
+        asr_result, asr_router_warnings, asr_meta = ai_router.execute(
+            skill="asr_meeting",
+            primary_fn=lambda: transcribe_meeting_input(
+                audio_path=saved_audio_path,
+                transcript_text=clean_transcript,
+                meeting_date=parsed_date,
+            ),
+            fallback_fn=lambda: transcribe_meeting_input(
+                audio_path=None,
+                transcript_text=clean_transcript,
+                meeting_date=parsed_date,
+            ),
+        )
+    finally:
+        if saved_audio_path is not None:
+            saved_audio_path.unlink(missing_ok=True)
 
     full_transcript, truncate_warnings = ai_router.sanitize_input(
         "task_routing", asr_result["transcript"]
     )
 
-    # Bước 2: Tìm Case tương tự có sẵn trong DB ("làm phần dễ trước")
-    similar_cases = _find_similar_cases_in_db(db, full_transcript, top_k=3)
-    has_similar = len(similar_cases) > 0 and similar_cases[0]["match_score"] >= 0.35
-
-    # Bước 3: Trích xuất Case & Tasks qua Safe Router
+    # Bước 2: Trích xuất Case/Tasks trước, để không tìm kiếm bằng nguyên
+    # transcript nhiều chủ đề (dễ trả Case không liên quan).
     proposal_data, route_warnings, route_meta = _extract_proposals_for_meeting(
         transcript=full_transcript,
         meeting_date=parsed_date,
         model_override=model_override,
     )
+
+    # Bước 3: Truy xuất case có thể liên quan, chỉ để người dùng xem xét.
+    case_proposal = proposal_data.get("proposed_case") or {}
+    search_query = (case_proposal.get("title") or "").strip()
+    if not search_query:
+        search_query = full_transcript[:500]
+    similar_cases = _find_similar_cases_in_db(db, search_query, top_k=3)
+    has_similar = bool(similar_cases)
 
     # Bước 4: Bổ sung deadline tương đối + gắn nhãn Task Routing chuẩn
     routed_tasks: List[Dict[str, Any]] = []

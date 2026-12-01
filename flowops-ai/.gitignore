@@ -1,9 +1,40 @@
+# Python
 .venv/
+venv/
+env/
 __pycache__/
 *.py[cod]
-backend/data/*.db
-backend/data/*.db-*
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+# Secrets
 .env
-uploads/
+.env.*
+!.env.example
+# Local databases, user uploads, AI caches
 *.db
-
+*.db-*
+*.sqlite
+*.sqlite3
+backend/data/
+uploads/
+hf_cache/
+models/
+checkpoints/
+*.safetensors
+*.pt
+*.pth
+# Frontend
+frontend/node_modules/
+frontend/dist/
+.vercel/
+# OS and editors
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+# Logs
+*.log
+logs/

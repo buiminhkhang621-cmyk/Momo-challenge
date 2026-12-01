@@ -1,0 +1,1024 @@
+diff --git a/.dockerignore b/.dockerignore
+new file mode 100644
+index 0000000..592b8f1
+--- /dev/null
++++ b/.dockerignore
+@@ -0,0 +1,23 @@
++.git
++.venv
++venv
++__pycache__
++*.pyc
++.pytest_cache
++.mypy_cache
++.ruff_cache
++.env
++.env.*
++frontend
++node_modules
++dist
++uploads
++backend/data
++*.db
++*.sqlite*
++*.log
++models
++checkpoints
++hf_cache
++sample_data/real_corpus
++sample_data/retrieval_benchmark
+diff --git a/.env.example b/.env.example
+index dc66fe7..5445abd 100644
+--- a/.env.example
++++ b/.env.example
+@@ -1,19 +1,29 @@
+-APP_NAME=FlowOps AI API
+-DEBUG=true
+-UPLOAD_DIR=uploads
+-CORS_ORIGINS=http://localhost:8501,http://localhost:3000
+-
+-# --- AI Engine (Member A) ---
+-# mock: Backend dung mock_ai (mac dinh, an toan cho test). offline: bo luat noi bo. gemini: goi Gemini that.
+-AI_MODE=gemini
+-GEMINI_API_KEY=
+-GEMINI_MODEL=gemini-3.5-flash
+-GEMINI_FALLBACK_MODELS=
+-GEMINI_TEMPERATURE=0.1
+-GEMINI_TIMEOUT_SECONDS=30
+-GEMINI_MAX_RETRIES=2
+-GEMINI_RETRY_BASE_DELAY=2
+-
+-ASR_MODEL=base
+-ASR_DEVICE=cpu
+-ASR_CACHE_DIR=D:\hf_asr_cache
++# Copy to .env only for local development. Set values in Railway's Variables UI online.
++APP_NAME=FlowOps AI API
++DEBUG=false
++UPLOAD_DIR=uploads
++DATABASE_PATH=
++CORS_ORIGINS=http://localhost:5173,http://127.0.0.1:5173
++
++# Public demo protection (enable and tune on Railway)
++RATE_LIMIT_ENABLED=false
++API_REQUESTS_PER_MINUTE=120
++AI_REQUESTS_PER_MINUTE=12
++LIVE_REQUESTS_PER_MINUTE=45
++HEAVY_REQUEST_CONCURRENCY=1
++SEED_DEMO_DATA=false
++
++# Gemini only on FastAPI backend, NEVER in Vercel frontend
++AI_MODE=gemini
++GEMINI_API_KEY=
++GEMINI_MODEL=gemini-3.5-flash
++GEMINI_FALLBACK_MODELS=
++GEMINI_TEMPERATURE=0.1
++GEMINI_TIMEOUT_SECONDS=30
++GEMINI_MAX_RETRIES=2
++GEMINI_RETRY_BASE_DELAY=2
++
++# Whisper CPU. Begin with base; test actual response time before upgrading.
++ASR_MODEL=base
++ASR_DEVICE=cpu
++ASR_CACHE_DIR=
+diff --git a/.gitignore b/.gitignore
+index 20a8564..156aa87 100644
+--- a/.gitignore
++++ b/.gitignore
+@@ -1,9 +1,40 @@
++# Python
+ .venv/
++venv/
++env/
+ __pycache__/
+ *.py[cod]
+-backend/data/*.db
+-backend/data/*.db-*
++.pytest_cache/
++.mypy_cache/
++.ruff_cache/
++.coverage
++htmlcov/
++# Secrets
+ .env
+-uploads/
++.env.*
++!.env.example
++# Local databases, user uploads, AI caches
+ *.db
+-
++*.db-*
++*.sqlite
++*.sqlite3
++backend/data/
++uploads/
++hf_cache/
++models/
++checkpoints/
++*.safetensors
++*.pt
++*.pth
++# Frontend
++frontend/node_modules/
++frontend/dist/
++.vercel/
++# OS and editors
++.DS_Store
++Thumbs.db
++.vscode/
++.idea/
++# Logs
++*.log
++logs/
+diff --git a/Dockerfile b/Dockerfile
+new file mode 100644
+index 0000000..20eae7d
+--- /dev/null
++++ b/Dockerfile
+@@ -0,0 +1,31 @@
++FROM python:3.11-slim
++
++ENV PYTHONDONTWRITEBYTECODE=1 \
++    PYTHONUNBUFFERED=1 \
++    PIP_NO_CACHE_DIR=1 \
++    ASR_DEVICE=cpu
++
++# ctranslate2 / faster-whisper CPU OpenMP runtime.
++RUN apt-get update \
++    && apt-get install -y --no-install-recommends libgomp1 \
++    && rm -rf /var/lib/apt/lists/*
++
++WORKDIR /app
++COPY requirements.txt /app/requirements.txt
++RUN pip install --no-cache-dir -r requirements.txt
++
++COPY backend /app/backend
++COPY ai /app/ai
++COPY sample_data /app/sample_data
++COPY scripts /app/scripts
++
++# Railway volume mounted at /data; local Docker runs may use ephemeral /data.
++RUN mkdir -p /data /tmp/flowops-uploads
++ENV DATABASE_PATH=/data/flowops.db \
++    UPLOAD_DIR=/tmp/flowops-uploads \
++    ASR_CACHE_DIR=/data/asr-cache
++
++EXPOSE 8000
++# One worker: SQLite and Whisper are not designed to fan out within this MVP.
++# bootstrap is idempotent: existing Cases and Tasks are preserved.
++CMD ["sh", "-c", "python -m backend.db.bootstrap && exec python -m uvicorn backend.main:app --host 0.0.0.0 --port ${PORT:-8000} --workers 1"]
+diff --git a/backend/api/meetings.py b/backend/api/meetings.py
+index 5433d27..dc33cd8 100644
+--- a/backend/api/meetings.py
++++ b/backend/api/meetings.py
+@@ -179,20 +179,25 @@ def analyze_meeting_record(
+             "size_bytes": len(content),
+         }
+ 
+-    # Bước 1: ASR qua Safe Router
+-    asr_result, asr_router_warnings, asr_meta = ai_router.execute(
+-        skill="asr_meeting",
+-        primary_fn=lambda: transcribe_meeting_input(
+-            audio_path=saved_audio_path,
+-            transcript_text=clean_transcript,
+-            meeting_date=parsed_date,
+-        ),
+-        fallback_fn=lambda: transcribe_meeting_input(
+-            audio_path=None,
+-            transcript_text=clean_transcript,
+-            meeting_date=parsed_date,
+-        ),
+-    )
++    # Bước 1: ASR qua Safe Router. The local audio file is ephemeral:
++    # always delete it after ASR, including if transcription failed.
++    try:
++        asr_result, asr_router_warnings, asr_meta = ai_router.execute(
++            skill="asr_meeting",
++            primary_fn=lambda: transcribe_meeting_input(
++                audio_path=saved_audio_path,
++                transcript_text=clean_transcript,
++                meeting_date=parsed_date,
++            ),
++            fallback_fn=lambda: transcribe_meeting_input(
++                audio_path=None,
++                transcript_text=clean_transcript,
++                meeting_date=parsed_date,
++            ),
++        )
++    finally:
++        if saved_audio_path is not None:
++            saved_audio_path.unlink(missing_ok=True)
+ 
+     full_transcript, truncate_warnings = ai_router.sanitize_input(
+         "task_routing", asr_result["transcript"]
+diff --git a/backend/config.py b/backend/config.py
+index 5b5e0cd..378b987 100644
+--- a/backend/config.py
++++ b/backend/config.py
+@@ -1,19 +1,30 @@
+-from pathlib import Path
+-from pydantic_settings import BaseSettings, SettingsConfigDict
+-
+-
+-class Settings(BaseSettings):
+-    app_name: str = "FlowOps AI API"
+-    debug: bool = True
+-    upload_dir: str = "uploads"
+-    cors_origins: str = "http://localhost:8501,http://localhost:3000"
+-
+-    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+-
+-    @property
+-    def cors_origin_list(self) -> list[str]:
+-        return [origin.strip() for origin in self.cors_origins.split(",") if origin.strip()]
+-
+-
+-settings = Settings()
+-Path(settings.upload_dir).mkdir(parents=True, exist_ok=True)
+\ No newline at end of file
++"""Runtime settings for development and one-instance cloud demo deployment."""
++from pathlib import Path
++from pydantic_settings import BaseSettings, SettingsConfigDict
++
++
++class Settings(BaseSettings):
++    app_name: str = "FlowOps AI API"
++    debug: bool = False
++    upload_dir: str = "uploads"
++    # Frontend development uses the Vite proxy; explicit HTTPS origins are
++    # required for browsers accessing the backend directly on production.
++    cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173"
++    database_path: str = ""  # e.g. /data/flowops.db on a Railway volume
++
++    # Optional MVP abuse protection. Off in test/dev; turn on at the host.
++    rate_limit_enabled: bool = False
++    api_requests_per_minute: int = 120
++    ai_requests_per_minute: int = 12
++    live_requests_per_minute: int = 45
++    heavy_request_concurrency: int = 1
++
++    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
++
++    @property
++    def cors_origin_list(self) -> list[str]:
++        return [origin.strip().rstrip("/") for origin in self.cors_origins.split(",") if origin.strip()]
++
++
++settings = Settings()
++Path(settings.upload_dir).mkdir(parents=True, exist_ok=True)
+diff --git a/backend/db/bootstrap.py b/backend/db/bootstrap.py
+new file mode 100644
+index 0000000..9c8477a
+--- /dev/null
++++ b/backend/db/bootstrap.py
+@@ -0,0 +1,24 @@
++"""Idempotent cloud startup schema bootstrap.
++
++Run before starting Uvicorn; unlike init_db.main(), this does not assert a
++specific number of Cases and it never wipes existing production data.
++
++Schema creation is suitable for this fixed-schema MVP. For future schema
++changes use Alembic migrations rather than relying on create_all().
++"""
++
++import os
++from backend.db.database import engine, DB_PATH
++from backend.models import Base
++
++
++def main() -> None:
++    Base.metadata.create_all(bind=engine)
++    print(f"FlowOps database schema ready: {DB_PATH}", flush=True)
++    if os.getenv("SEED_DEMO_DATA", "false").strip().lower() in {"true", "1", "yes"}:
++        from backend.db.init_db import seed_demo
++        seed_demo()
++
++
++if __name__ == "__main__":
++    main()
+diff --git a/backend/db/database.py b/backend/db/database.py
+index 53634b1..4164265 100644
+--- a/backend/db/database.py
++++ b/backend/db/database.py
+@@ -1,63 +1,62 @@
+-"""
+-Database configuration for FlowOps AI.
+-
+-This module sets up SQLAlchemy engine, session factory, and provides
+-the get_db() dependency for FastAPI.
+-"""
+-
+-from pathlib import Path
+-from sqlalchemy import create_engine, event
+-from sqlalchemy.engine import Engine
+-from sqlalchemy.orm import sessionmaker, Session
+-from typing import Generator
+-
+-# Import Base from models
+-from backend.models import Base
+-
+-# Database path: backend/data/flowops.db
+-DB_PATH = Path(__file__).resolve().parent.parent / "data" / "flowops.db"
+-
+-# Ensure data directory exists
+-DB_PATH.parent.mkdir(parents=True, exist_ok=True)
+-
+-# Database URL
+-SQLALCHEMY_DATABASE_URL = f"sqlite:///{DB_PATH.as_posix()}"
+-
+-# Create engine
+-engine = create_engine(
+-    SQLALCHEMY_DATABASE_URL,
+-    connect_args={"check_same_thread": False},  # Needed for SQLite
+-    echo=False  # Set to True for SQL debugging
+-)
+-
+-
+-# Enable foreign key constraints for SQLite
+-@event.listens_for(Engine, "connect")
+-def set_sqlite_pragma(dbapi_connection, connection_record):
+-    """Enable foreign key constraints for SQLite connections."""
+-    cursor = dbapi_connection.cursor()
+-    cursor.execute("PRAGMA foreign_keys=ON")
+-    cursor.close()
+-
+-
+-# Session factory
+-SessionLocal = sessionmaker(
+-    bind=engine,
+-    autoflush=False,
+-    autocommit=False,
+-    expire_on_commit=False
+-)
+-
+-
+-def get_db() -> Generator[Session, None, None]:
+-    """
+-    Dependency function that yields a database session.
+-    
+-    Use with FastAPI's Depends(get_db) for automatic session management.
+-    The session is automatically closed when the request ends.
+-    """
+-    db = SessionLocal()
+-    try:
+-        yield db
+-    finally:
+-        db.close()
+\ No newline at end of file
++"""SQLAlchemy SQLite engine and FastAPI database dependency.
++
++DATABASE_PATH can point to a persistent Railway volume (e.g. /data/flowops.db).
++Do not use ephemeral container storage for production Case/Task data.
++"""
++
++from pathlib import Path
++from typing import Generator
++
++from sqlalchemy import create_engine, event
++from sqlalchemy.engine import Engine
++from sqlalchemy.orm import Session, sessionmaker
++
++from backend.config import settings
++from backend.models import Base
++
++ROOT_DIR = Path(__file__).resolve().parents[2]
++DEFAULT_DB_PATH = Path(__file__).resolve().parent.parent / "data" / "flowops.db"
++
++configured_path = settings.database_path.strip()
++DB_PATH = Path(configured_path).expanduser() if configured_path else DEFAULT_DB_PATH
++if not DB_PATH.is_absolute():
++    DB_PATH = ROOT_DIR / DB_PATH
++DB_PATH = DB_PATH.resolve()
++DB_PATH.parent.mkdir(parents=True, exist_ok=True)
++
++SQLALCHEMY_DATABASE_URL = f"sqlite:///{DB_PATH.as_posix()}"
++
++engine = create_engine(
++    SQLALCHEMY_DATABASE_URL,
++    connect_args={"check_same_thread": False, "timeout": 30},
++    pool_pre_ping=True,
++    echo=False,
++)
++
++
++@event.listens_for(Engine, "connect")
++def set_sqlite_pragma(dbapi_connection, connection_record):
++    """Enforce foreign keys and wait briefly for concurrent SQLite writers."""
++    # Tests may create additional SQLite engines; these PRAGMAs are safe there.
++    cursor = dbapi_connection.cursor()
++    try:
++        cursor.execute("PRAGMA foreign_keys=ON")
++        cursor.execute("PRAGMA busy_timeout=10000")
++    finally:
++        cursor.close()
++
++
++SessionLocal = sessionmaker(
++    bind=engine,
++    autoflush=False,
++    autocommit=False,
++    expire_on_commit=False,
++)
++
++
++def get_db() -> Generator[Session, None, None]:
++    db = SessionLocal()
++    try:
++        yield db
++    finally:
++        db.close()
+diff --git a/backend/main.py b/backend/main.py
+index 72bc1da..3018dd7 100644
+--- a/backend/main.py
++++ b/backend/main.py
+@@ -4,6 +4,10 @@ from fastapi import FastAPI, Request
+ from fastapi.exceptions import RequestValidationError
+ from fastapi.middleware.cors import CORSMiddleware
+ from fastapi.responses import JSONResponse
++from sqlalchemy import text
++
++from backend.db.database import engine
++from backend.rate_limit import DemoRateLimitMiddleware
+ 
+ from backend.api.ai import router as ai_router
+ from backend.api.cases import router as cases_router
+@@ -18,12 +22,23 @@ from backend.services.workflow_service import InvalidStateTransition
+ 
+ logger = logging.getLogger(__name__)
+ 
+-app = FastAPI(title=settings.app_name, version="0.1.0")
++app = FastAPI(title=settings.app_name, version="0.1.0", debug=settings.debug)
++
++# Rate limiting must be INNER to CORS so throttled responses include
++# Access-Control-Allow-Origin for the Vercel frontend.
++app.add_middleware(
++    DemoRateLimitMiddleware,
++    enabled=settings.rate_limit_enabled,
++    general_limit=settings.api_requests_per_minute,
++    ai_limit=settings.ai_requests_per_minute,
++    live_limit=settings.live_requests_per_minute,
++    heavy_concurrency=settings.heavy_request_concurrency,
++)
+ 
+ app.add_middleware(
+     CORSMiddleware,
+     allow_origins=settings.cors_origin_list,
+-    allow_credentials=True,
++    allow_credentials=False,
+     allow_methods=["*"],
+     allow_headers=["*"],
+ )
+@@ -141,4 +156,18 @@ def health_check():
+         "success": True,
+         "data": {"status": "ok", "service": settings.app_name},
+         "warnings": [],
+-    }
+\ No newline at end of file
++    }
++
++@app.get("/ready", include_in_schema=False)
++def readiness_check():
++    """Railway readiness: ensure the database is reachable and bootstrapped."""
++    try:
++        with engine.connect() as connection:
++            # Querying cases fails if startup forgot schema bootstrap.
++            connection.execute(text("SELECT id FROM cases LIMIT 1"))
++    except Exception:
++        logger.exception("Database readiness check failed")
++        return JSONResponse(status_code=503, content={
++            "success": False, "data": {"status": "not_ready"}, "warnings": []
++        })
++    return {"success": True, "data": {"status": "ready"}, "warnings": []}
+diff --git a/backend/rate_limit.py b/backend/rate_limit.py
+new file mode 100644
+index 0000000..0c66958
+--- /dev/null
++++ b/backend/rate_limit.py
+@@ -0,0 +1,74 @@
++"""Small in-memory rate limit for one-instance public hackathon demos.
++
++This is NOT a substitute for authentication or a shared-store gateway rate
++limiter. It is intentionally process-global and applied per endpoint category
++so proxy IP headers cannot bypass it. Run one Uvicorn worker with SQLite.
++"""
++
++import threading
++import time
++from collections import defaultdict, deque
++
++from starlette.middleware.base import BaseHTTPMiddleware
++from starlette.responses import JSONResponse
++
++
++class DemoRateLimitMiddleware(BaseHTTPMiddleware):
++    def __init__(self, app, *, enabled: bool, general_limit: int, ai_limit: int, live_limit: int, heavy_concurrency: int = 1):
++        super().__init__(app)
++        self.enabled = enabled
++        self.limits = {
++            "general": max(1, general_limit),
++            "ai": max(1, ai_limit),
++            "live": max(1, live_limit),
++        }
++        self.windows = defaultdict(deque)
++        self.lock = threading.Lock()
++        self.heavy_gate = threading.BoundedSemaphore(max(1, heavy_concurrency))
++
++    async def dispatch(self, request, call_next):
++        if not self.enabled or request.method in {"GET", "HEAD", "OPTIONS"}:
++            return await call_next(request)
++        path = request.url.path
++        if not path.startswith("/api/"):
++            return await call_next(request)
++
++        categories = ["general"]
++        if path == "/api/meetings/live/transcribe":
++            categories.append("live")
++        elif path in {"/api/meetings/analyze", "/api/ai/chat", "/api/ai/extract-case", "/api/ai/extract-tasks"}:
++            categories.append("ai")
++
++        now = time.monotonic()
++        with self.lock:
++            for category in categories:
++                window = self.windows[category]
++                while window and window[0] <= now - 60:
++                    window.popleft()
++                if len(window) >= self.limits[category]:
++                    retry_after = max(1, int(60 - (now - window[0])) + 1)
++                    return JSONResponse(
++                        status_code=429,
++                        headers={"Retry-After": str(retry_after)},
++                        content={"success": False, "error": {
++                            "code": "RATE_LIMITED",
++                            "message": "FlowOps demo is busy. Please retry shortly.",
++                            "details": [],
++                        }},
++                    )
++            for category in categories:
++                self.windows[category].append(now)
++        heavy = path in {"/api/meetings/live/transcribe", "/api/meetings/analyze"}
++        if heavy and not self.heavy_gate.acquire(blocking=False):
++            return JSONResponse(status_code=429, headers={"Retry-After": "5"}, content={
++                "success": False, "error": {
++                    "code": "BACKEND_BUSY",
++                    "message": "FlowOps is processing another meeting. Retry in a few seconds.",
++                    "details": [],
++                },
++            })
++        try:
++            return await call_next(request)
++        finally:
++            if heavy:
++                self.heavy_gate.release()
+diff --git a/backend/tests/test_deployment_settings.py b/backend/tests/test_deployment_settings.py
+new file mode 100644
+index 0000000..81451dc
+--- /dev/null
++++ b/backend/tests/test_deployment_settings.py
+@@ -0,0 +1,104 @@
++"""Deployment guards/regressions: no external network, model or real cloud needed."""
++import json
++import os
++import subprocess
++import sys
++from pathlib import Path
++
++from fastapi import FastAPI
++from fastapi.middleware.cors import CORSMiddleware
++from fastapi.testclient import TestClient
++
++from backend.config import Settings
++from backend.rate_limit import DemoRateLimitMiddleware
++
++
++ROOT = Path(__file__).resolve().parents[2]
++
++
++def test_cors_origins_env_format():
++    configured = Settings(cors_origins="https://flowops.vercel.app/, https://flowops-demo.vercel.app")
++    assert configured.cors_origin_list == [
++        "https://flowops.vercel.app", "https://flowops-demo.vercel.app"
++    ]
++
++
++def test_production_database_path_and_idempotent_bootstrap(tmp_path):
++    location = tmp_path / "persistent" / "flowops.db"
++    env = {**os.environ, "DATABASE_PATH": str(location), "SEED_DEMO_DATA": "false"}
++    command = [sys.executable, "-m", "backend.db.bootstrap"]
++    for _ in range(2):
++        completed = subprocess.run(command, cwd=ROOT, env=env, capture_output=True,
++                                   text=True, timeout=30, check=True)
++        assert "schema ready" in completed.stdout
++    assert location.exists()
++    # Verify the bootstrap created a real Case table.
++    assert "cases" in subprocess.check_output(
++        [sys.executable, "-c", "from backend.db.database import engine; "
++         "from sqlalchemy import inspect; print(inspect(engine).get_table_names())"],
++        cwd=ROOT, env=env, text=True, timeout=30
++    )
++
++
++def _rate_limited_app():
++    app = FastAPI()
++    app.add_middleware(
++        DemoRateLimitMiddleware, enabled=True,
++        general_limit=5, ai_limit=1, live_limit=2, heavy_concurrency=1,
++    )
++    app.add_middleware(
++        CORSMiddleware,
++        allow_origins=["https://flowops.vercel.app"],
++        allow_credentials=False,
++        allow_methods=["*"],
++        allow_headers=["*"],
++    )
++
++    @app.post("/api/ai/chat")
++    def chat():
++        return {"success": True}
++
++    @app.get("/health")
++    def health():
++        return {"success": True}
++
++    return app
++
++
++def test_rate_limit_returns_cors_and_retry_after():
++    client = TestClient(_rate_limited_app())
++    origin = {"Origin": "https://flowops.vercel.app"}
++    assert client.post("/api/ai/chat", headers=origin).status_code == 200
++    limited = client.post("/api/ai/chat", headers=origin)
++    assert limited.status_code == 429
++    assert limited.headers.get("access-control-allow-origin") == origin["Origin"]
++    assert int(limited.headers["retry-after"]) >= 1
++    assert limited.json()["error"]["code"] == "RATE_LIMITED"
++    assert client.get("/health").status_code == 200
++
++
++def test_cors_preflight_not_rate_limited():
++    client = TestClient(_rate_limited_app())
++    headers = {
++        "Origin": "https://flowops.vercel.app",
++        "Access-Control-Request-Method": "POST",
++        "Access-Control-Request-Headers": "content-type",
++    }
++    for _ in range(10):
++        result = client.options("/api/ai/chat", headers=headers)
++        assert result.status_code == 200
++        assert result.headers.get("access-control-allow-origin") == headers["Origin"]
++
++
++def test_frontend_deploy_file_is_static_spa_and_no_secret():
++    config = json.loads((ROOT / "frontend" / "vercel.json").read_text())
++    assert config["rewrites"][0]["destination"] == "/index.html"
++    assert not ("GEMINI_API_KEY" in json.dumps(config))
++    assert (ROOT / "frontend" / ".env.example").exists()
++
++
++def test_dockerfile_bootstrap_and_single_worker():
++    text = (ROOT / "Dockerfile").read_text()
++    assert "backend.db.bootstrap" in text
++    assert "--workers 1" in text
++    assert "backend.db.init_db" not in text
+diff --git a/docs/DEPLOY_VERCEL_RAILWAY.md b/docs/DEPLOY_VERCEL_RAILWAY.md
+new file mode 100644
+index 0000000..9441eb2
+--- /dev/null
++++ b/docs/DEPLOY_VERCEL_RAILWAY.md
+@@ -0,0 +1,171 @@
++# FlowOps AI — Deploy React on Vercel, FastAPI + Whisper on Railway
++
++> Updated Dec 1, 2026. This is a deployment-ready **code/config patch**, not evidence that the public services have already been deployed. Budget 2–4 GB RAM or more for the Railway CPU backend and measure the actual Whisper load. The two platforms need separate accounts and authorization.
++
++## Architecture
++
++```text
++Judge's browser (HTTPS)
++       |
++       v
++Vercel React/Vite  -- HTTPS requests --> Railway FastAPI (Docker, one worker)
++                                              |-- SQLite: /data/flowops.db (Railway volume)
++                                              |-- Whisper base CPU: /data/asr-cache (Railway volume)
++                                              `-- Google Gemini API (key only in Railway Variables)
++```
++
++The browser never calls `localhost` or Gemini directly. `VITE_API_BASE_URL` is a **public** browser-readable setting, not a secret. `GEMINI_API_KEY` must never be prefixed `VITE_` or stored in the React repo.
++
++## 0. Apply code and verify locally
++
++Apply `FlowOps_Vercel_Railway.patch` from the **repo root**, after backing up or committing ongoing work:
++
++```powershell
++# From flowops-ai/
++git apply --check .\FlowOps_Vercel_Railway.patch
++git apply .\FlowOps_Vercel_Railway.patch
++
++.\.venv\Scripts\Activate.ps1
++pip install -r requirements.txt
++python -m pytest -q backend/tests ai/tests
++python -m backend.db.bootstrap
++python -m uvicorn backend.main:app --reload --port 8000
++```
++
++In another terminal:
++
++```powershell
++cd frontend
++npm ci
++npm run build
++npm run dev
++```
++
++Local Vite proxies `/api` requests to `127.0.0.1:8000`. It does not need `VITE_API_BASE_URL` for local testing. Check `http://127.0.0.1:8000/health`, `http://127.0.0.1:8000/ready`, and `http://localhost:5173`.
++
++**Keep existing Phase 1–3 files:** `IncidentMemoryGraph`, `ReadinessEvidenceReview`, `LiveMeeting`, their CSS, backend endpoints and tests. This patch only changes deployment-related files.
++
++## 1. Push a clean repository to GitHub
++
++- Check `git status` and `.gitignore`. Do not push `.env`, any `.db`, audio uploads, `node_modules`, `frontend/dist`, or model caches.
++- Push committed code with `frontend/`, `backend/`, `ai/`, `requirements.txt`, `Dockerfile`, `railway.json`, and `frontend/vercel.json` at the **same repo root**.
++- Do not overwrite changes another teammate has made to `App.jsx`; this deploy patch does not edit it.
++
++## 2. Deploy Railway backend FIRST
++
++1. Sign in to [Railway](https://railway.com/); **New Project → Deploy from GitHub Repo**; select the `flowops-ai` repository.
++2. Use repository **root** as the service Root Directory (`/`), **not `backend/`**. Railway detects the root `Dockerfile`; `railway.json` sets the `/ready` healthcheck.
++3. Before accepting public demo traffic, attach a **persistent volume** to the backend, mounted at **`/data`**. The database must not live on Railway's ephemeral filesystem.
++4. Under Railway service **Variables**, configure:
++
++```env
++DATABASE_PATH=/data/flowops.db
++UPLOAD_DIR=/tmp/flowops-uploads
++ASR_CACHE_DIR=/data/asr-cache
++ASR_MODEL=base
++ASR_DEVICE=cpu
++AI_MODE=gemini
++GEMINI_API_KEY=YOUR_REAL_KEY_HERE
++GEMINI_MODEL=gemini-3.5-flash
++GEMINI_FALLBACK_MODELS=
++DEBUG=false
++RATE_LIMIT_ENABLED=true
++API_REQUESTS_PER_MINUTE=120
++AI_REQUESTS_PER_MINUTE=12
++LIVE_REQUESTS_PER_MINUTE=45
++HEAVY_REQUEST_CONCURRENCY=1
++SEED_DEMO_DATA=true
++CORS_ORIGINS=http://localhost:5173,http://127.0.0.1:5173
++```
++
++The `GEMINI_MODEL` above matches the model used in the user's prior benchmarks. Use another model only if the Gemini API key has access to it. **Never add a real API key to any tracked file.**
++
++5. Deploy; confirm logs include `FlowOps database schema ready: /data/flowops.db` and that the deployment is healthy. This initialization is idempotent and **does not erase prior Cases**.
++6. Under **Settings → Networking**, generate a public HTTPS backend domain. Example (not a real URL): `https://flowops-api.up.railway.app`.
++7. Open `https://YOUR-RAILWAY-DOMAIN/health`, then `/ready`, then `/api/cases`. The first two should return status 200 and `success: true`.
++8. After the initial seed, you may set `SEED_DEMO_DATA=false` to prevent unnecessary future seed checks. Existing demo rows remain.
++
++**Important:** the Railway volume is attached **at runtime**, not during build or pre-deploy. The Docker `CMD` invokes `python -m backend.db.bootstrap` on startup, which is why database initialization runs at the correct time. Configure one replica, one Uvicorn worker. For major future schema changes, use migrations instead of `create_all`.
++
++**ASR cold start:** The first live microphone clip may download Whisper `base` into `/data/asr-cache` and take longer. Test an actual 15-second audio clip before judging; keep the volume and check available disk space. For faster CPU inference you can try `ASR_MODEL=tiny` (different quality; benchmark again).
++
++## 3. Deploy Vercel frontend
++
++1. Sign in to [Vercel](https://vercel.com/); **Add New → Project → Import Git Repository**, select the **same** `flowops-ai` repo.
++2. Under **Root Directory**, choose exactly **`frontend`**; Framework Preset **Vite**.
++3. Build settings: Install `npm ci` (default install is also acceptable), Build `npm run build`, Output `dist`.
++4. **Environment Variables** (at least Production):
++
++```env
++VITE_API_BASE_URL=https://YOUR-RAILWAY-DOMAIN
++```
++
++No trailing `/api`, `/health`, or `/`. **Never** put `GEMINI_API_KEY` in Vercel; Vite exposes `VITE_*` values to all browsers. For Preview deployments, set the same public backend URL for Preview as well, and allow the exact Preview origin in backend CORS only when you intend to test it.
++
++5. Click **Deploy**. Verify Vercel returns a `https://YOUR-PROJECT.vercel.app` URL. `frontend/vercel.json` supplies React SPA rewrites so direct URL loads work.
++
++## 4. Connect CORS (REQUIRED)
++
++After obtaining the final Vercel URL, open Railway → backend service → Variables and set:
++
++```env
++CORS_ORIGINS=https://YOUR-PROJECT.vercel.app,http://localhost:5173,http://127.0.0.1:5173
++```
++
++**Only origins**: do not append a route, final slash or wildcards. Railway will redeploy when variables change. The browser's `Origin` must match one of these entries exactly. For every additional Vercel preview hostname, add that exact origin; do not open `CORS_ORIGINS=*` as a workaround.
++
++Now run on **any computer with Python**, not just your dev PC:
++
++```powershell
++python scripts/check_public_deploy.py --frontend https://YOUR-PROJECT.vercel.app --backend https://YOUR-RAILWAY-DOMAIN
++```
++
++The script makes **read-only** requests to the frontend, `/health`, `/ready`, `/api/cases`, and checks a browser CORS preflight. Expected result: `5/5 smoke checks passed`.
++
++## 5. Browser E2E acceptance on an entirely different laptop
++
++Open the Vercel link in a fresh browser without dev tools/localhost. Test:
++
++1. The landing page renders; no blank screen, CORS error, or hardcoded localhost requests.
++2. Existing demo Case(s) appear in Dashboard and Search.
++3. Paste a Vietnamese operations meeting transcript → Analyze → Incident Memory → Readiness → Human Review.
++4. Check Case/Task proposals are **not saved until Approve**.
++5. Approve → Dashboard + Task Board; update status `TODO → IN_PROGRESS → DONE` and reload page.
++6. Open a Case ID and inspect source evidence and related tasks.
++7. Start **Live Meeting**, grant microphone access, record 30–45 seconds, confirm text appears per clip, click End Meeting → AI review. This requires HTTPS and browser microphone permission.
++8. Verify a second laptop can read data. Restart the Railway backend, then reload the first laptop: Cases/Tasks **must still exist**.
++9. Test 2 browsers simultaneously. Expect some `429 BACKEND_BUSY` under load; the UI should allow retry instead of silently losing audio.
++10. Inspect browser Network: requests must target the public Railway domain; no Gemini key or private database paths are exposed.
++
++For competition reliability, prepare a typed-transcript **fallback demo** if microphone, network or Whisper transcription fails. Record a successful browser E2E video before the submission deadline.
++
++## 6. Debug common deployment failures
++
++| Symptom | Root cause | Fix |
++| --- | --- | --- |
++| Vercel build error | Wrong root directory or npm dependencies | Vercel Root Directory=`frontend`; `npm ci && npm run build` locally |
++| Blank dashboard / 404 JSON | Missing or wrong `VITE_API_BASE_URL` (Vite embeds at build time) | Set Railway HTTPS origin in Vercel; **redeploy frontend** |
++| Browser blocked (CORS) | `CORS_ORIGINS` missing exact Vercel origin | Update Railway CORS origin list and redeploy |
++| `/health` 200, `/ready` 503 | DB volume missing, mount/permission error, or schema not initialized | Attach volume at `/data`; inspect bootstrap logs |
++| SQLite Cases disappear | DB was stored in container filesystem | Set `DATABASE_PATH=/data/flowops.db` on persistent volume |
++| `429 RATE_LIMITED` | API request limit exceeded | Wait and retry; tune limits for expected reviewers |
++| `429 BACKEND_BUSY` | Another audio/meeting request is processing | Retry after current request; do not increase workers blindly |
++| Gemini 429 | Google API project/model quota exhausted | Reduce AI use, use valid quota/model; cannot be fixed by Vercel |
++| Whisper hangs/errors | First model download, CPU saturation, RAM/disk limits | Check Railway logs/volume, consider `ASR_MODEL=tiny`, test 15s clips |
++| Microphone not accessible | No HTTPS, browser permission, incompatible codec | Use Vercel HTTPS on Chrome/Edge; fall back to transcript |
++| Frontend uses previous API after changes | Vite env captured at build time | Redeploy Vercel after changing `VITE_API_BASE_URL` |
++| Works for one user, not concurrent | Shared DB/no login, single worker, rate limit | Limit demo users, maintain an undo/seed plan, add user isolation after the contest |
++
++## 7. Remaining limitations / don't oversell
++
++- This demo currently has **no login or per-user workspace**; all visitors access one shared Case/Task registry. Rate limits reduce abuse but do not protect data from unauthorized writes. Never place confidential meeting data in this public instance.
++- The rate limiter is **in memory** and designed only for a **single backend instance**; restarting resets the counters. Production multi-instance deployment requires a shared store (e.g. Redis) and authentication.
++- SQLite is used with one worker and one persistent volume; it is not intended for horizontal scaling. Create Railway volume backups periodically.
++- Prompt quality and live ASR **have not been validated on the public deployment** by these tests; run real Gemini/Whisper and browser acceptance manually.
++- Treat the provided deployment docs as reproducible setup steps, not evidence the service has already been published.
++
++## Official documentation
++
++- Vercel Vite deployment and SPA routing: https://vercel.com/docs/frameworks/frontend/vite
++- Railway config-as-code and healthchecks: https://docs.railway.com/config-as-code/reference
++- Railway persistent volumes: https://docs.railway.com/volumes
+diff --git a/frontend/.env.example b/frontend/.env.example
+new file mode 100644
+index 0000000..3ce12de
+--- /dev/null
++++ b/frontend/.env.example
+@@ -0,0 +1,3 @@
++# Add this as an Environment Variable in Vercel's project Settings.
++# Use the public HTTPS URL of your Railway FastAPI service; DO NOT append /api.
++VITE_API_BASE_URL=https://YOUR-RAILWAY-BACKEND.up.railway.app
+diff --git a/frontend/src/api.js b/frontend/src/api.js
+index 15c8b34..8fd6a5c 100644
+--- a/frontend/src/api.js
++++ b/frontend/src/api.js
+@@ -1,6 +1,18 @@
+-const API_BASE = (import.meta.env.VITE_API_BASE_URL || "").replace(/\/$/, "");
++// Vite proxies /api to FastAPI in development. In production the browser
++// must call the public backend HTTPS origin (configured on Vercel at build time).
++const API_BASE = (import.meta.env.VITE_API_BASE_URL || "").trim().replace(/\/$/, "");
++
++function assertConfiguredBackend() {
++  if (import.meta.env.PROD && !API_BASE) {
++    throw new Error("FlowOps API URL is missing. Set VITE_API_BASE_URL in Vercel and redeploy.");
++  }
++  if (import.meta.env.PROD && API_BASE.startsWith("http://")) {
++    throw new Error("FlowOps API must use HTTPS in production. Check VITE_API_BASE_URL.");
++  }
++}
+ 
+ export async function api(path, { method = "GET", body } = {}) {
++  assertConfiguredBackend();
+   const isMultipart = typeof FormData !== "undefined" && body instanceof FormData;
+   let response;
+   try {
+@@ -10,7 +22,9 @@ export async function api(path, { method = "GET", body } = {}) {
+       body: body === undefined ? undefined : isMultipart ? body : JSON.stringify(body),
+     });
+   } catch {
+-    throw new Error("Cannot reach FlowOps API. Check that FastAPI is running on port 8000.");
++    throw new Error(import.meta.env.PROD
++      ? "Cannot reach FlowOps API. Check the backend URL, CORS and Railway service health."
++      : "Cannot reach FlowOps API. Check that FastAPI is running on port 8000.");
+   }
+   const payload = await response.json().catch(() => null);
+   if (!response.ok || payload?.success === false) {
+diff --git a/frontend/vercel.json b/frontend/vercel.json
+new file mode 100644
+index 0000000..2d63324
+--- /dev/null
++++ b/frontend/vercel.json
+@@ -0,0 +1,15 @@
++{
++  "$schema": "https://openapi.vercel.sh/vercel.json",
++  "rewrites": [
++    { "source": "/(.*)", "destination": "/index.html" }
++  ],
++  "headers": [
++    {
++      "source": "/(.*)",
++      "headers": [
++        { "key": "X-Content-Type-Options", "value": "nosniff" },
++        { "key": "Referrer-Policy", "value": "strict-origin-when-cross-origin" }
++      ]
++    }
++  ]
++}
+diff --git a/railway.json b/railway.json
+new file mode 100644
+index 0000000..608cb2c
+--- /dev/null
++++ b/railway.json
+@@ -0,0 +1,10 @@
++{
++  "$schema": "https://railway.com/railway.schema.json",
++  "build": { "builder": "DOCKERFILE", "dockerfilePath": "Dockerfile" },
++  "deploy": {
++    "healthcheckPath": "/ready",
++    "healthcheckTimeout": 120,
++    "restartPolicyType": "ON_FAILURE",
++    "restartPolicyMaxRetries": 5
++  }
++}
+diff --git a/scripts/check_public_deploy.py b/scripts/check_public_deploy.py
+new file mode 100644
+index 0000000..db4dd21
+--- /dev/null
++++ b/scripts/check_public_deploy.py
+@@ -0,0 +1,80 @@
++"""Read-only deployment smoke checks; safe to run from another laptop.
++
++Usage:
++    python scripts/check_public_deploy.py \
++      --frontend https://flowops.vercel.app \
++      --backend https://flowops-api.up.railway.app
++
++No AI requests or DB mutations are made.
++"""
++
++import argparse
++import json
++import sys
++from urllib.error import HTTPError, URLError
++from urllib.request import Request, urlopen
++
++
++def request(url: str, *, method: str = "GET", headers=None):
++    req = Request(url, method=method, headers=headers or {})
++    with urlopen(req, timeout=20) as response:
++        return response.status, response.headers, response.read()
++
++
++def main():
++    parser = argparse.ArgumentParser()
++    parser.add_argument("--frontend", required=True, help="Public Vercel HTTPS origin")
++    parser.add_argument("--backend", required=True, help="Public Railway HTTPS origin")
++    args = parser.parse_args()
++    frontend = args.frontend.rstrip("/")
++    backend = args.backend.rstrip("/")
++
++    if not all(url.startswith("https://") for url in (frontend, backend)):
++        parser.error("Public frontend and backend URLs must both use https://")
++
++    checks = [
++        ("Vercel frontend", f"{frontend}/", "html"),
++        ("FastAPI health", f"{backend}/health", "json"),
++        ("Database ready", f"{backend}/ready", "json"),
++        ("List cases", f"{backend}/api/cases?limit=1", "json"),
++    ]
++    passed = 0
++    for label, url, kind in checks:
++        try:
++            status, _, content = request(url)
++            if status != 200:
++                raise AssertionError(f"HTTP {status}")
++            if kind == "json":
++                payload = json.loads(content)
++                assert payload.get("success") is True, payload
++            elif not content or b"<html" not in content.lower():
++                raise AssertionError("Unexpected frontend response")
++            print(f"[PASS] {label}")
++            passed += 1
++        except (HTTPError, URLError, ValueError, AssertionError) as exc:
++            print(f"[FAIL] {label}: {exc}")
++
++    # Browsers issue preflights for JSON POSTs across origins.
++    try:
++        status, headers, _ = request(
++            f"{backend}/api/search/cases",
++            method="OPTIONS",
++            headers={
++                "Origin": frontend,
++                "Access-Control-Request-Method": "POST",
++                "Access-Control-Request-Headers": "content-type",
++            },
++        )
++        assert status == 200, status
++        assert headers.get("Access-Control-Allow-Origin") == frontend, headers
++        print("[PASS] Vercel -> Railway CORS preflight")
++        passed += 1
++    except (HTTPError, URLError, AssertionError) as exc:
++        print(f"[FAIL] Vercel -> Railway CORS preflight: {exc}")
++
++    print(f"Result: {passed}/5 smoke checks passed")
++    return 0 if passed == 5 else 1
++
++
++if __name__ == "__main__":
++    sys.exit(main())
