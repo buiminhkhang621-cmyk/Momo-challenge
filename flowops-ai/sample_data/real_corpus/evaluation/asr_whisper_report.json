@@ -1,0 +1,120 @@
+[
+  {
+    "file": "en_meeting_sample.mp3",
+    "provider": "faster-whisper",
+    "detected_language": "en",
+    "asr_latency_ms": 15536.6,
+    "transcript": "Okay, everyone, for the next meeting we need to finalize the prototype design. I will send the updated test report before Friday, and don't forget to complete the final questionnaire.",
+    "segments": [
+      {
+        "segment_id": 1,
+        "start_sec": 0.0,
+        "end_sec": 4.64,
+        "speaker": null,
+        "text": "Okay, everyone, for the next meeting we need to finalize the prototype design."
+      },
+      {
+        "segment_id": 2,
+        "start_sec": 4.64,
+        "end_sec": 8.76,
+        "speaker": null,
+        "text": "I will send the updated test report before Friday, and don't forget to complete the"
+      },
+      {
+        "segment_id": 3,
+        "start_sec": 8.76,
+        "end_sec": 9.8,
+        "speaker": null,
+        "text": "final questionnaire."
+      }
+    ],
+    "extraction_engine": "gemini:gemini-3.5-flash-lite",
+    "extraction_latency_ms": 3350.8,
+    "proposed_tasks": [
+      {
+        "title": "Finalize the prototype design",
+        "assignee": null,
+        "due_date": null,
+        "source_excerpt": "Okay, everyone, for the next meeting we need to finalize the prototype design.",
+        "unresolved_fields": [
+          "assignee",
+          "due_date"
+        ],
+        "notes": []
+      },
+      {
+        "title": "Send the updated test report",
+        "assignee": null,
+        "due_date": "2026-12-04",
+        "source_excerpt": "I will send the updated test report before Friday",
+        "unresolved_fields": [
+          "assignee"
+        ],
+        "notes": []
+      },
+      {
+        "title": "Complete the final questionnaire",
+        "assignee": null,
+        "due_date": null,
+        "source_excerpt": "don't forget to complete the final questionnaire.",
+        "unresolved_fields": [
+          "assignee",
+          "due_date"
+        ],
+        "notes": []
+      }
+    ],
+    "warnings": [
+      "Có task chưa có hạn chót (due_date) - cần người dùng bổ sung trước khi duyệt.",
+      "Có task chưa có người phụ trách (assignee) - cần người dùng bổ sung trước khi duyệt."
+    ]
+  },
+  {
+    "file": "vi_meeting_sample.mp3",
+    "provider": "faster-whisper",
+    "detected_language": "vi",
+    "asr_latency_ms": 9425.0,
+    "transcript": "Chào cả nhóm! Lopi Keiji 104 sáng nay có 10 sản phẩm lỗi đường hàn nhiệt ở máy M02. Để em kiểm tra lại cảm biến nhiệt hôm nay, còn lan liên hệ nhà cung cấp đặt linh kiện thay thế trước thứ 6 nhé!",
+    "segments": [
+      {
+        "segment_id": 1,
+        "start_sec": 0.0,
+        "end_sec": 8.2,
+        "speaker": null,
+        "text": "Chào cả nhóm! Lopi Keiji 104 sáng nay có 10 sản phẩm lỗi đường hàn nhiệt ở máy M02."
+      },
+      {
+        "segment_id": 2,
+        "start_sec": 8.2,
+        "end_sec": 16.36,
+        "speaker": null,
+        "text": "Để em kiểm tra lại cảm biến nhiệt hôm nay, còn lan liên hệ nhà cung cấp đặt linh kiện thay thế trước thứ 6 nhé!"
+      }
+    ],
+    "extraction_engine": "gemini:gemini-3.5-flash-lite",
+    "extraction_latency_ms": 1498.6,
+    "proposed_tasks": [
+      {
+        "title": "Kiểm tra lại cảm biến nhiệt",
+        "assignee": "em",
+        "due_date": "2026-12-01",
+        "source_excerpt": "Để em kiểm tra lại cảm biến nhiệt hôm nay",
+        "unresolved_fields": [],
+        "notes": []
+      },
+      {
+        "title": "Liên hệ nhà cung cấp đặt linh kiện thay thế",
+        "assignee": "lan",
+        "due_date": null,
+        "source_excerpt": "lan liên hệ nhà cung cấp đặt linh kiện thay thế trước thứ 6 nhé!",
+        "unresolved_fields": [
+          "due_date"
+        ],
+        "notes": []
+      }
+    ],
+    "warnings": [
+      "Có task chưa có hạn chót (due_date) - cần người dùng bổ sung trước khi duyệt."
+    ]
+  }
+]

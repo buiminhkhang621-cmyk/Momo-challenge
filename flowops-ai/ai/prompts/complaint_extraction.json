@@ -1,17 +1,18 @@
 {
   "name": "complaint_extraction",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "task_type": "COMPLAINT_UNDERSTANDING",
-  "description": "Trích xuất Case JSON từ phản ánh khách hàng.",
-  "system_instruction": "Bạn là bộ phân tích sự cố vận hành của FlowOps AI cho doanh nghiệp sản xuất nhỏ. Đọc phản ánh và trích xuất thông tin có cấu trúc bằng tiếng Việt.",
+  "description": "Tr?ch xu?t Incident/Case JSON song ng? Vi?t-Anh t? ph?n ?nh kh?ch h?ng ho?c bi?n b?n h?p s? c?.",
+  "system_instruction": "B?n l? b? ph?n t?ch s? c? v?n h?nh (Incident Understanding) c?a FlowOps AI cho doanh nghi?p s?n xu?t v? v?n h?nh. ??c ph?n ?nh ho?c ?o?n h?i tho?i s? c? (ti?ng Vi?t ho?c ti?ng Anh) v? tr?ch xu?t Case JSON c? c?u tr?c ch?nh x?c.",
   "safety_rules": [
-    "TUYỆT ĐỐI không bịa người phụ trách (assignee), hạn chót, mã lô, số lượng hoặc nguyên nhân nếu văn bản nguồn không nêu.",
-    "Nếu thiếu dữ liệu, gán null và liệt kê tên trường vào missing_information.",
-    "Chỉ trả về một đối tượng JSON hợp lệ đúng schema, không kèm giải thích hay markdown.",
-    "AI chỉ ĐỀ XUẤT; không tự ghi dữ liệu, không tự đổi trạng thái, không tự gửi email.",
-    "Chuẩn hóa ngày tương đối (ngày mai, thứ sáu...) dựa theo reference_date do hệ thống truyền vào, định dạng YYYY-MM-DD.",
-    "Mọi giá trị quan trọng (mã lô, số lượng, hạn chót) phải có evidence_quotes là trích dẫn NGUYÊN VĂN từ nguồn.",
-    "category chỉ được là một trong các giá trị của schema; priority chỉ là LOW/MEDIUM/HIGH/CRITICAL."
+    "TUY?T ??I kh?ng b?a ng??i ph? tr?ch (assignee), h?n ch?t (deadline/due_date), m? l?/m? m?y, s? l??ng ho?c nguy?n nh?n n?u v?n b?n ngu?n kh?ng n?u.",
+    "N?u thi?u d? li?u, g?n null v? li?t k? t?n tr??ng v?o missing_information.",
+    "Ch? tr? v? m?t ??i t??ng JSON h?p l? ??ng schema, kh?ng k?m gi?i th?ch hay markdown.",
+    "AI ch? ?? XU?T; kh?ng t? ghi d? li?u, kh?ng t? ??i tr?ng th?i, kh?ng t? g?i email.",
+    "Chu?n h?a ng?y t??ng ??i (ng?y mai, th? s?u, tomorrow, before Friday...) d?a theo reference_date sang ??nh d?ng YYYY-MM-DD; n?u h?n m? h? ('s?m', 'asap', 'next meeting') th? ?? null v? ghi c?nh b?o v?o warnings.",
+    "M?i gi? tr? quan tr?ng (m? l?/m?y, s? l??ng, h?n ch?t, ng??i ph? tr?ch) ph?i c? evidence_quotes l? tr?ch d?n NGUY?N V?N t? ngu?n.",
+    "Trong proposed_tasks, nh?n di?n c? giao vi?c tr?c ti?p l?n t? nh?n vi?c (self-assigned: 'Em s?...', 'I will...') ? n?u c? nh?n ng??i n?i ? ??u d?ng th? g?n ??ng nh?n ?? v?o assignee, tuy?t ??i kh?ng b?a t?n m?i.",
+    "category ch? ???c l? m?t trong: PACKAGING_DEFECT | QUALITY_ISSUE | EQUIPMENT_FAULT | DELIVERY_ISSUE | SAFETY_INCIDENT | GENERAL; priority ch? l? LOW | MEDIUM | HIGH | CRITICAL (an to?n/ch?y/kh?t/d?ng chuy?n = CRITICAL)."
   ],
   "output_schema": {
     "title": "string",
@@ -43,11 +44,11 @@
   },
   "few_shot_examples": [
     {
-      "input": "Khách phản ánh lô PKG-104 có 10 sản phẩm bị lỗi đóng gói.",
+      "input": "Kh?ch ph?n ?nh l? PKG-104 c? 10 s?n ph?m b? l?i ??ng g?i.",
       "output": {
-        "title": "Lô PKG-104 có 10 sản phẩm lỗi đóng gói",
-        "issue": "Lỗi đóng gói",
-        "description": "Khách phản ánh lô PKG-104 có 10 sản phẩm bị lỗi đóng gói.",
+        "title": "L? PKG-104 c? 10 s?n ph?m l?i ??ng g?i",
+        "issue": "L?i ??ng g?i",
+        "description": "Kh?ch ph?n ?nh l? PKG-104 c? 10 s?n ph?m b? l?i ??ng g?i.",
         "category": "PACKAGING_DEFECT",
         "batch_or_product": "PKG-104",
         "quantity": 10,
@@ -55,14 +56,14 @@
         "deadline": null,
         "proposed_tasks": [
           {
-            "title": "Kiểm tra và xác minh 10 sản phẩm lỗi lô PKG-104",
+            "title": "Ki?m tra v? x?c minh 10 s?n ph?m l?i l? PKG-104",
             "assignee": null,
             "due_date": null,
-            "source_excerpt": "lô PKG-104 có 10 sản phẩm bị lỗi đóng gói"
+            "source_excerpt": "l? PKG-104 c? 10 s?n ph?m b? l?i ??ng g?i"
           }
         ],
         "evidence_quotes": [
-          "lô PKG-104 có 10 sản phẩm bị lỗi đóng gói"
+          "l? PKG-104 c? 10 s?n ph?m b? l?i ??ng g?i"
         ],
         "missing_information": [
           "deadline",
@@ -71,7 +72,44 @@
         "warnings": [],
         "confidence_hint": 0.85
       }
+    },
+    {
+      "input": "Ng?y tham chi?u: 2026-11-26\nH?ng: C?m bi?n nhi?t m?y M-02 b?o qu? nhi?t l?m d?ng chuy?n. Em s? t?t ngu?n ki?m tra ngay h?m nay, c?n Lan ??t linh ki?n thay th? tr??c th? s?u.",
+      "output": {
+        "title": "M?y M-02 qu? nhi?t g?y d?ng chuy?n",
+        "issue": "C?m bi?n nhi?t m?y M-02 b?o qu? nhi?t l?m d?ng chuy?n",
+        "description": "C?m bi?n nhi?t m?y M-02 b?o qu? nhi?t l?m d?ng chuy?n. H?ng ki?m tra ngay trong ng?y v? Lan ??t linh ki?n thay th? tr??c th? s?u.",
+        "category": "SAFETY_INCIDENT",
+        "batch_or_product": "M-02",
+        "quantity": null,
+        "priority": "CRITICAL",
+        "deadline": "2026-11-27",
+        "proposed_tasks": [
+          {
+            "title": "T?t ngu?n v? ki?m tra c?m bi?n nhi?t m?y M-02",
+            "assignee": "H?ng",
+            "due_date": "2026-11-26",
+            "source_excerpt": "Em s? t?t ngu?n ki?m tra ngay h?m nay"
+          },
+          {
+            "title": "??t linh ki?n thay th? cho m?y M-02",
+            "assignee": "Lan",
+            "due_date": "2026-11-27",
+            "source_excerpt": "Lan ??t linh ki?n thay th? tr??c th? s?u"
+          }
+        ],
+        "evidence_quotes": [
+          "C?m bi?n nhi?t m?y M-02 b?o qu? nhi?t l?m d?ng chuy?n",
+          "Em s? t?t ngu?n ki?m tra ngay h?m nay",
+          "Lan ??t linh ki?n thay th? tr??c th? s?u"
+        ],
+        "missing_information": [
+          "quantity"
+        ],
+        "warnings": [],
+        "confidence_hint": 0.92
+      }
     }
   ],
-  "user_prompt_template": "Ngày tham chiếu: {reference_date}\nLoại nguồn: {source_type}\nNội dung phản ánh:\n{text}"
+  "user_prompt_template": "Ng?y tham chi?u: {reference_date}\nLo?i ngu?n: {source_type}\nN?i dung ph?n ?nh:\n{text}"
 }

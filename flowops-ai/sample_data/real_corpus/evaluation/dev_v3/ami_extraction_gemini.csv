@@ -1,0 +1,169 @@
+﻿meeting_id,start_sentence,gold_action,pred_action,gold_examples,predicted_tasks,engine,latency_ms,error,transcript
+ES2004d,1080,1,0,"We've got about fifty minutes to catch up with everything that I fell behind with,",[],gemini:gemini-3.5-flash-lite,4163.4,,"B: Oh, so
+B: We've got about fifty minutes to catch up with everything that I fell behind with,
+B: So I'll be delegating in my um role as Project Supervisor,
+C: In your
+C: Yeah.
+B: So good luck.
+A: Celebration, you didn't talk about that.
+B: I think the celebration is the twenty five pounds.
+B: Either that or we'll be dancing on the desks.
+B: Oh.
+D: Questionnaire.
+C: Okay."
+ES2004b,852,0,0,,[],gemini:gemini-3.5-flash-lite,1018.6,,"B: 'cause there tends to be a demonised thing,
+D: Okay.
+B: U um, they're everyone's got like a big pile of them,
+B: But no one really uses them.
+D: Okay.
+B: Um.
+D: Whoops, questionnaire four.
+A: Oops.
+A: We should f
+B: Yes, right. Okay.
+D: 'Cause we're at lunchtime now I think.
+A: I think it's time for us to get back to"
+TS3003a,444,0,0,,[],gemini:gemini-3.5-flash-lite,1207.5,,"D: Thought it might be handy to put a battery status display on it.
+D: So you can see
+A: That's a
+A: Battery stays.
+B: Okay, yeah.
+D: How much is left in the battery.
+D: But they'll also really drag up the production costs,
+D: So think we'll have to see about that too.
+A: Yeah.
+B: Mm.
+A: Uh.
+D: But maybe just a little LED,"
+TS3003b,384,0,0,,[],gemini:gemini-3.5-flash-lite,1146.5,,"C: If we if we make a remote control just l with that idea in mind, we could make tons of money, I think.
+D: I haven't heard of it.
+A: Very big success.
+A: Yeah.
+D: Hmm.
+A: Uh. I think so as well.
+B: Mm.
+C: We don't have to focus on on on the on the design then but on functionality.
+C: We just
+C: Change our focus on the project,
+C: And I think we can uh we can sell this.
+A: Uh I simply think um"
+ES2004d,156,0,0,,[],gemini:gemini-3.5-flash-lite,1412.8,,"B: Okay.
+C: And finally that's how we put the fashion back into electronics,
+C: As that is that's the company logo.
+B: Thank you very much.
+A: Yay.
+B: Wrapping it all up,
+D: Well done.
+B: Okay.
+B: Um I've now got evaluation criteria.
+D: Certainly.
+A: So
+A: This is the one."
+TS3003c,684,1,1,"It's important that the corporate design image uh is going to be in the remote. | So check out the corporate website maybe. | The user interface design, it's the same story. | And product evaluation. | So the Industrial Designer and User Interface Designer are going to work together on this one.","[{""title"": ""Look at the look-and-feel design"", ""assignee"": null, ""due_date"": null, ""source_excerpt"": ""For the next meeting uh we'll have to look at the look-and-feel design."", ""unresolved_fields"": [""assignee"", ""due_date""], ""notes"": []}, {""title"": ""Check out the corporate website"", ""assignee"": null, ""due_date"": null, ""source_excerpt"": ""So check out the corporate website maybe."", ""unresolved_fields"": [""assignee"", ""due_date""], ""notes"": []}, {""title"": ""Work together on user interface design and product evaluation"", ""assignee"": ""Industrial Designer and User Interface Designer"", ""due_date"": null, ""source_excerpt"": ""So the Industrial Designer and User Interface Designer are going to work together on this one."", ""unresolved_fields"": [""due_date""], ""notes"": []}]",gemini:gemini-3.5-flash-lite,1644.4,,"D: Friendly on the eye.
+A: 'Kay.
+A: Supplements. That's okay.
+A: Where's my mouse?
+A: Then We've got a general idea of the concepts and the materials we're going to use.
+A: So now
+A: For the next meeting uh we'll have to look at the look-and-feel design.
+A: It's important that the corporate design image uh is going to be in the remote.
+A: So check out the corporate website maybe.
+A: The user interface design, it's the same story.
+A: And product evaluation.
+A: So the Industrial Designer and User Interface Designer are going to work together on this one."
+TS3003d,132,0,0,,[],gemini:gemini-3.5-flash-lite,1132.4,,"B: Or um Y uh
+A: No.
+B: S some uh remote controls uh do it also,
+A: No.
+B: But um uh because we use the little display
+B: We don't uh have to use it.
+B: Uh so
+A: Yeah. Okay.
+C: So
+C: And for the materials we've just chosen for rubber buttons. With a a different colour than the case.
+B: Nay.
+A: Yep."
+ES2004a,36,1,1,"Okay, um, first is the functional design, | Um this is where we all go off and do our individual work, | Um what needs need to be fulfilled by the product, | Um what effects the product has to have","[{""title"": ""Go off and do individual work on functional design"", ""assignee"": null, ""due_date"": null, ""source_excerpt"": ""Um this is where we all go off and do our individual work, Um what needs need to be fulfilled by the product, Um what effects the product has to have And how it's actually going to do that."", ""unresolved_fields"": [""assignee"", ""due_date""], ""notes"": []}]",gemini:gemini-3.5-flash-lite,1329.3,,"B: Appealing to a wide market,
+B: But you know, not a hunk of metal,
+B: And user-friendly,
+B: Grannies to kids, maybe even pooches should be able to use it.
+B: Okay, um, first is the functional design,
+B: Um this is where we all go off and do our individual work,
+B: Um what needs need to be fulfilled by the product,
+B: Um what effects the product has to have
+B: And how it's actually going to do that.
+B: Um, conceptual design,
+B: What we're thinking,
+B: How it's gonna go"
+ES2004b,828,1,0,"And the I the instruction manual, I don't know if we deal with that, um.",[],gemini:gemini-3.5-flash-lite,1428.0,,"D: What preference
+D: So it may come round to market research at some point to see what people would like.
+B: And we've talked about um there being an alarm or something, a beeping for being lost, um.
+A: For detection, right.
+C: Yeah.
+B: Learning how to use it should be as simple as possible.
+B: But there aren't gonna be that func that many functions incorporated into it
+B: So it should be fine
+B: And the I the instruction manual, I don't know if we deal with that, um.
+B: I think
+B: Yep,
+A: Yep,"
+ES2004c,324,0,0,,[],gemini:gemini-3.5-flash-lite,1024.4,,"B: Can we
+B: What kind of size,
+B: Does it come in varying sizes or is it just one size and we would have to fit the design of
+C: Well
+C: Well this the thi
+C: The thing about is um they they can be as big or as small as you want them to be
+C: Because you can you can print circuit board like that
+C: That it's it's simply spaced like that so you can have fit the n the size of the nine buttons in.
+C: If you if you see how thin the tracks are, you could you could s you could put them virtually right next to each other and have a much smaller switch on each one,
+B: Mm-hmm.
+C: If you if you wanted to
+B: Okay."
+TS3003a,468,1,1,And we can all work uh on our own projects.,"[{""title"": ""Put meeting minutes in the project folder"", ""assignee"": ""A"", ""due_date"": null, ""source_excerpt"": ""Then I'll put the minutes from this meeting in the project folder,"", ""unresolved_fields"": [""due_date""], ""notes"": []}, {""title"": ""Work on individual projects"", ""assignee"": null, ""due_date"": null, ""source_excerpt"": ""And we can all work uh on our own projects."", ""unresolved_fields"": [""assignee"", ""due_date""], ""notes"": []}]",gemini:gemini-3.5-flash-lite,1105.7,,"A: Okay,
+A: Then I'll put the minutes from this meeting in the project folder,
+A: And then we can all work.
+A: Finish meeting now.
+D: Okay.
+A: Okay.
+A: And we can all work uh on our own projects.
+D: Aye sir.
+A: Okay
+A: Then I'll meet you in about a half an hour, I think.
+D: Half an hour.
+C: Okay."
+TS3003c,24,0,0,,[],gemini:gemini-3.5-flash-lite,1140.8,,"B: No.
+A: Everything fine?
+A: That's nice.
+A: Then a little uh thing about the last meeting.
+A: Uh these are the points um we agreed on. The requirements and the target market.
+A: Uh requirements are uh teletext, docking station, audio signal, small screen, with some extras that uh button information.
+A: And we are going to use default materials.
+A: Um does somebody have any comments on these requirements? Maybe?
+A: No?
+A: These are just the the things we thought of,
+A: So maybe if you figured something else or thought of something else, just let me know.
+A: And maybe we can uh work it out."
+TS3003d,960,1,1,I think we still have to fit in one more questionnaire. I think.,"[{""title"": ""Complete one more questionnaire"", ""assignee"": null, ""due_date"": null, ""source_excerpt"": ""I think we still have to fit in one more questionnaire. I think."", ""unresolved_fields"": [""assignee"", ""due_date""], ""notes"": []}]",gemini:gemini-3.5-flash-lite,1230.9,,"A: That's I think a good advantage.
+D: Yeah,
+D: I think then it would be way more uh popular with younger people than it is, than would be with older people. Even if it were their covers.
+A: Yeah.
+B: Hmm.
+A: Uh, uh then I think we can have our little celebration, right now.
+D: But
+A: That's it.
+D: Party party.
+A: Yeah.
+A: I think we still have to fit in one more questionnaire. I think.
+B: Where's the champagne?"
+TS3003b,696,1,1,"Um what we're going to do for the next meeting is the Industrial Designer will do the components concept, | User Interface Designer the user interface concept, | And the trend-watching.","[{""title"": ""Put the minutes in the project document folder"", ""assignee"": ""A"", ""due_date"": null, ""source_excerpt"": ""I will put the minutes in the project uh project document folder."", ""unresolved_fields"": [""due_date""], ""notes"": []}, {""title"": ""Work on the components concept"", ""assignee"": ""Industrial Designer"", ""due_date"": null, ""source_excerpt"": ""what we're going to do for the next meeting is the Industrial Designer will do the components concept"", ""unresolved_fields"": [""due_date""], ""notes"": []}, {""title"": ""Work on the user interface concept"", ""assignee"": ""User Interface Designer"", ""due_date"": null, ""source_excerpt"": ""User Interface Designer the user interface concept"", ""unresolved_fields"": [""due_date""], ""notes"": []}, {""title"": ""Work on the trend-watching"", ""assignee"": null, ""due_date"": null, ""source_excerpt"": ""And the trend-watching."", ""unresolved_fields"": [""assignee"", ""due_date""], ""notes"": []}]",gemini:gemini-3.5-flash-lite,1426.3,,"A: That's the the target.
+A: Uh then a few small things.
+A: Uh okay.
+A: I will put the minutes in the project uh project document folder.
+A: Um what we're going to do for the next meeting is the Industrial Designer will do the components concept,
+A: User Interface Designer the user interface concept,
+A: And the trend-watching.
+A: So
+A: Just keep in mind the things we've said about the target group, uh requirements, and the trends which are uh going on.
+A: And uh specific instructions will be sent to you by uh the personal coach.
+D: 'Kay.
+A: So um"

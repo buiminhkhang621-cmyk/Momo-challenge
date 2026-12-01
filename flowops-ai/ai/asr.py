@@ -26,6 +26,25 @@ def get_model():
     )
 
 
+
+def _decode_audio_pyav_compat(path: Path, sampling_rate: int = 16000):
+    """Fallback gi?i m? audio t??ng th?ch PyAV m?i (?? b? tham s? metadata_errors)."""
+    import av
+    import numpy as np
+
+    resampler = av.AudioResampler(format="s16", layout="mono", rate=sampling_rate)
+    chunks = []
+    with av.open(str(path), mode="r") as container:
+        for frame in container.decode(audio=0):
+            for resampled in resampler.resample(frame):
+                chunks.append(resampled.to_ndarray().reshape(-1))
+        for resampled in resampler.resample(None):
+            chunks.append(resampled.to_ndarray().reshape(-1))
+    if not chunks:
+        return np.zeros(0, dtype=np.float32)
+    return np.concatenate(chunks).astype(np.float32) / 32768.0
+
+
 def transcribe_audio(
     audio_path: str,
     meeting_date=None,
@@ -38,13 +57,19 @@ def transcribe_audio(
             f"Audio file not found: {path}"
         )
 
-    segments, info = get_model().transcribe(
-        str(path),
-        task="transcribe",
-        language=None,  # Multilingual auto-detection
-        beam_size=5,
-        vad_filter=True,
-    )
+    transcribe_kwargs = {
+        "task": "transcribe",
+        "language": None,  # Multilingual auto-detection
+        "beam_size": 5,
+        "vad_filter": True,
+    }
+    try:
+        segments, info = get_model().transcribe(str(path), **transcribe_kwargs)
+    except TypeError as exc:
+        if "metadata_errors" not in str(exc):
+            raise
+        audio = _decode_audio_pyav_compat(path)
+        segments, info = get_model().transcribe(audio, **transcribe_kwargs)
 
     items = []
 

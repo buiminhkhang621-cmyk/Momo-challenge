@@ -58,10 +58,11 @@ def split_sentences(text: str) -> list:
 
 
 # ---------------------------------------------------------------- ngay thang
-_WEEKDAYS = {"hai": 0, "ba": 1, "tư": 2, "năm": 3, "sáu": 4, "bảy": 5}
+_WEEKDAYS = {"hai": 0, "ba": 1, "tư": 2, "năm": 3, "sáu": 4, "bảy": 5, "2": 0, "3": 1, "4": 2, "5": 3, "6": 4, "7": 5}
+_EN_WEEKDAYS = {"monday": 0, "tuesday": 1, "wednesday": 2, "thursday": 3, "friday": 4, "saturday": 5, "sunday": 6}
 _VAGUE = re.compile(
     r"(sớm nhất|càng sớm càng tốt|khi nào rảnh|lúc nào rảnh|khi nào có thời gian|"
-    r"\bsớm\b|tuần sau|tháng sau|cuối tuần|tuần tới|tháng tới|dịp khác)"
+    r"\bsớm\b|tuần sau|tháng sau|cuối tuần|tuần tới|tháng tới|dịp khác|\b(?:next meeting|next week|next month|asap|soon|later|end of (?:the )?week)\b)"
 )
 
 
@@ -113,8 +114,23 @@ def parse_date_phrase(text: str, ref: date) -> Tuple[Optional[str], str]:
         delta = (6 - ref.weekday()) % 7 or 7
         return (ref + timedelta(days=delta)).isoformat(), "ok"
     m = re.search(r"thứ\s+(hai|ba|tư|năm|sáu|bảy)\b", t)
+    m = re.search(r"thứ\s+(hai|ba|tư|năm|sáu|bảy|[2-7])\b", t)
     if m:
         delta = (_WEEKDAYS[m[1]] - ref.weekday()) % 7 or 7
+        return (ref + timedelta(days=delta)).isoformat(), "ok"
+
+    if re.search(r"\bday after tomorrow\b", t):
+        return (ref + timedelta(days=2)).isoformat(), "ok"
+    if re.search(r"\btomorrow\b", t):
+        return (ref + timedelta(days=1)).isoformat(), "ok"
+    if re.search(r"\btoday\b", t):
+        return ref.isoformat(), "ok"
+    m = re.search(r"\b(?:within|in)\s+(\d{1,3})\s+days?\b", t)
+    if m:
+        return (ref + timedelta(days=int(m[1]))).isoformat(), "ok"
+    m = re.search(r"\b(monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b", t)
+    if m:
+        delta = (_EN_WEEKDAYS[m[1]] - ref.weekday()) % 7 or 7
         return (ref + timedelta(days=delta)).isoformat(), "ok"
 
     if _VAGUE.search(t):

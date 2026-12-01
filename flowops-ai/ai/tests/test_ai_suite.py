@@ -1,6 +1,7 @@
 """Unit test cho module ai/. Khong goi mang, khong ton quota (dung client gia)."""
 import json
 import os
+from pathlib import Path
 import unittest
 from datetime import date
 from unittest import mock
@@ -205,6 +206,88 @@ class TestBenchmark(unittest.TestCase):
         failed = [(r["id"], r["notes"]) for r in res["rows"] if not r["passed"]]
         self.assertEqual(failed, [])
         self.assertEqual(res["total"]["hallucinations"], 0)
+
+
+
+
+class TestPromptAndASRImprovements(unittest.TestCase):
+    def test_english_dates_and_weekday_digit(self):
+        self.assertEqual(parse_date_phrase("before Friday", date(2026, 12, 1)), ("2026-12-04", "ok"))
+        self.assertEqual(parse_date_phrase("tomorrow", date(2026, 12, 1)), ("2026-12-02", "ok"))
+        self.assertEqual(parse_date_phrase("trước thứ 6", date(2026, 12, 1)), ("2026-12-04", "ok"))
+        self.assertEqual(parse_date_phrase("for the next meeting", date(2026, 12, 1)), (None, "vague"))
+
+    def test_offline_extracts_english_self_assigned_and_skips_vague_chat(self):
+        transcript = (
+            "A: Then I'll put the minutes in the project folder.\n"
+            "D: So think we'll have to see about that too.\n"
+            "B: Okay, so let's break it up there. See you in half an hour."
+        )
+        res = extract_tasks(transcript, reference_date=date(2026, 12, 1))
+        titles = [t["title"] for t in res["proposed_tasks"]]
+        self.assertTrue(any("minutes" in t.lower() for t in titles))
+        self.assertFalse(any("see about that" in t.lower() for t in titles))
+        self.assertFalse(any("half an hour" in t.lower() for t in titles))
+
+    def test_asr_pyav_compat_fallback_when_metadata_errors_unsupported(self):
+        import sys, types
+        from ai import asr as ai_asr
+
+        ai_asr.get_model.cache_clear()
+        calls = []
+
+        class DummyWhisperModel:
+            def transcribe(self, audio_input, **kwargs):
+                calls.append(type(audio_input).__name__)
+                if isinstance(audio_input, str):
+                    raise TypeError("open() got an unexpected keyword argument 'metadata_errors'")
+                seg = types.SimpleNamespace(start=0.0, end=1.5, text="Hello from compat decoder.")
+                info = types.SimpleNamespace(language="en")
+                return [seg], info
+
+        fake_np = types.ModuleType("numpy")
+        fake_np.float32 = float
+        fake_np.zeros = lambda n, dtype=float: [0.0] * n
+        fake_np.concatenate = lambda chunks: (type(chunks[0])([x for c in chunks for x in c]) if chunks else [x for c in chunks for x in c])
+
+        class FakeFrame:
+            def to_ndarray(self):
+                class Arr(list):
+                    def reshape(self, *args):
+                        return self
+                    def astype(self, *args):
+                        return self
+                    def __truediv__(self, other):
+                        return [Arr(x) / other if isinstance(x, list) else x / other for x in self]
+                return Arr([100, -100])
+
+        class FakeResampler:
+            def __init__(self, format, layout, rate):
+                pass
+            def resample(self, frame):
+                return [FakeFrame()] if frame is not None else []
+
+        class FakeContainer:
+            def __enter__(self):
+                return self
+            def __exit__(self, *args):
+                return False
+            def decode(self, audio=0):
+                return [FakeFrame()]
+
+        fake_av = types.ModuleType("av")
+        fake_av.AudioResampler = FakeResampler
+        fake_av.open = lambda *args, **kwargs: FakeContainer()
+
+        sample_mp3 = Path("sample_data/audio/en_meeting_sample.mp3")
+        with mock.patch.object(ai_asr, "get_model", return_value=DummyWhisperModel()), \
+             mock.patch.dict(sys.modules, {"av": fake_av, "numpy": fake_np}):
+            out = ai_asr.transcribe_audio(str(sample_mp3))
+
+        ai_asr.get_model.cache_clear()
+        self.assertEqual(calls, ["str", "list"])
+        self.assertEqual(out["transcript"], "Hello from compat decoder.")
+        self.assertEqual(out["language"], "en")
 
 
 if __name__ == "__main__":

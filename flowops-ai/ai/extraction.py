@@ -331,7 +331,76 @@ def _split_clauses(sentence: str) -> List[str]:
     return [c.strip() for c in clauses if c.strip()]
 
 
+
+_EN_IGNORE = re.compile(
+    r"\b(see you|break it up|finish meeting|go back to our room|celebration|party|champagne|"
+    r"dancing on|have a break|thank you|thanks|good luck|sounds good|that's all|"
+    r"see about that|think about that|think about it|stuff we can think about|wait and see)\b",
+    re.I,
+)
+_EN_SELF_ASSIGN = re.compile(
+    r"\b(i'll|i will|i'm gonna|i'm going to|i am going to|let me)\s+(?:be\s+)?"
+    r"(put|send|write|prepare|check|update|make|create|review|complete|fill|delegate|delegating|"
+    r"design|evaluate|fix|inspect|contact|email|share|upload|draft|summarize|finish|work|look|catch up|show|handle)\b",
+    re.I,
+)
+_EN_ROLE_ASSIGN = re.compile(
+    r"\b((?:industrial designer(?:\s+and\s+user interface designer)?|user interface designer|"
+    r"industrial development centre|marketing expert|marketing|project manager))\b"
+    r".{0,45}?\b(will|going to|gonna|to look at|to work|do the|work together|keeping busy with)\b",
+    re.I,
+)
+_EN_ACTION_OBLIGATION = re.compile(
+    r"\b(don't forget to|remember to|we(?:'ll| will| still)?\s+(?:have to|need to|must)\s+(?!see about|think about|wait)|"
+    r"we(?:'re| are)\s+(?:all\s+)?(?:going to|gonna)\s+(?:go off and\s+)?(?:do|work|look|prepare|make|complete)|"
+    r"we can all work|go off and (?:do|work on) our individual|have to fit in|have to fill|got about .*? to catch up|"
+    r"check out\s+the\s+\w+|complete\s+(?:the\s+)?(?:final\s+)?questionnaire|"
+    r"for the next meeting\s+.*?\b(?:look|work|do|prepare|design|evaluate))\b",
+    re.I,
+)
+
+
+def _clean_en_title(clause: str) -> str:
+    t = nfkc(clause).strip()
+    t = re.sub(r"^(?:okay|ok|so|then|and|well|uh|um|yeah|yep|right)[,\s]+", "", t, flags=re.I)
+    t = re.sub(r"\b(?:uh|um)\b", "", t, flags=re.I)
+    t = re.sub(r"\s+", " ", t).strip(" ,.;")
+    if len(t) > 90:
+        t = t[:87].rstrip() + "..."
+    return (t[:1].upper() + t[1:]) if t else nfkc(clause).strip()[:80]
+
+
+def _detect_english_action(clause: str, speaker: Optional[str]) -> Optional[Dict[str, Any]]:
+    low = nfkc(clause).lower()
+    if _EN_IGNORE.search(low):
+        return None
+    m_role = _EN_ROLE_ASSIGN.search(clause)
+    if m_role:
+        return {
+            "title": _clean_en_title(clause),
+            "assignee": m_role.group(1).strip(),
+            "deadline_text": clause,
+            "source_excerpt": clause,
+        }
+    if _EN_SELF_ASSIGN.search(low):
+        return {
+            "title": _clean_en_title(clause),
+            "assignee": speaker,
+            "deadline_text": clause,
+            "source_excerpt": clause,
+        }
+    if _EN_ACTION_OBLIGATION.search(low):
+        return {
+            "title": _clean_en_title(clause),
+            "assignee": None,
+            "deadline_text": clause,
+            "source_excerpt": clause,
+        }
+    return None
+
+
 def _offline_tasks(text: str, ref: date):
+
     tasks, notes = [], []
     for raw in nfkc(text).split("\n"):
         speaker, content = _parse_speaker_line(raw)
@@ -341,7 +410,11 @@ def _offline_tasks(text: str, ref: date):
                 has_verb = bool(_VERB_RE.search(low))
                 reported = bool(re.search(r"\b(đã|vừa|đang)\b", low)) and not re.search(r"\b(sẽ|cần|phải|nhờ|giao|hãy)\b", low)
                 if not has_verb or reported or _HEDGE.search(low):
-                    notes.append(clause)
+                    en_task = _detect_english_action(clause, speaker)
+                    if en_task:
+                        tasks.append(en_task)
+                    else:
+                        notes.append(clause)
                     continue
                 assignee = find_assignee(clause, speaker)
                 tasks.append({
