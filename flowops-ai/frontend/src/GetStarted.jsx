@@ -13,13 +13,16 @@ export default function GetStarted({ onStart }) {
 
       <main className="welcome-main" id="main-content">
         <section className="welcome-copy">
-          <span className="welcome-kicker">ONE WORKSPACE FOR THE THINGS YOUR TEAM DECIDES</span>
-          <h1>From meeting<br />notes to <em>action.</em></h1>
-          <p>
+          <span className="welcome-kicker rise" style={{ "--d": "0ms" }}>ONE WORKSPACE FOR THE THINGS YOUR TEAM DECIDES</span>
+          <h1 aria-label="From meeting notes to action.">
+            <span className="reveal-line" aria-hidden="true"><span style={{ "--d": "80ms" }}>From meeting</span></span>
+            <span className="reveal-line" aria-hidden="true"><span style={{ "--d": "220ms" }}>notes to <em>action.</em></span></span>
+          </h1>
+          <p className="rise" style={{ "--d": "420ms" }}>
             Record the issue. Find what happened before. Keep each task connected
             to its original meeting.
           </p>
-          <button className="btn primary welcome-cta" onClick={onStart}>
+          <button className="btn primary welcome-cta rise" style={{ "--d": "540ms" }} onClick={onStart}>
             Get started <span aria-hidden="true">↗</span>
           </button>
           <span className="welcome-note">No account needed for this demo.</span>
