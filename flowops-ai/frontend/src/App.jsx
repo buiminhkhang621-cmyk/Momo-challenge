@@ -3,6 +3,8 @@ import { endpoints } from "./api.js";
 import IncidentMemoryGraph from "./IncidentMemoryGraph.jsx";
 import ReadinessEvidenceReview from "./ReadinessEvidenceReview.jsx";
 import LiveMeeting from "./LiveMeeting.jsx";
+import CaseLifecycle from "./CaseLifecycle.jsx";
+import OperationsCharts from "./OperationsCharts.jsx";
 
 const TODAY = () => new Intl.DateTimeFormat("sv-SE").format(new Date());
 const STATUSES = ["TODO", "IN_PROGRESS", "DONE"];
@@ -17,6 +19,9 @@ function caseLabel(id) {
 }
 
 const PRIORITIES = ["CRITICAL", "HIGH", "MEDIUM", "LOW"];
+const MAX_MEETING_AUDIO_BYTES = 25 * 1024 * 1024;
+const SUPPORTED_MEETING_AUDIO = new Set(["wav", "mp3", "m4a", "mp4", "webm", "ogg"]);
+
 // Deadline warning for a task: overdue, or due within 2 days. Done tasks never warn.
 function dueState(task, today) {
   if (!task.due_date || task.status === "DONE") return null;
@@ -40,6 +45,7 @@ export default function App({ onHome }) {
   const [cases, setCases] = useState([]);
   const [tasks, setTasks] = useState([]);
   const [attention, setAttention] = useState(null);
+  const [analytics, setAnalytics] = useState(null);
   const [query, setQuery] = useState("");
   const [searchResults, setSearchResults] = useState(null);
   const [taskFilter, setTaskFilter] = useState("ALL");
@@ -54,6 +60,7 @@ export default function App({ onHome }) {
   const [editedCase, setEditedCase] = useState(null);
   const [editedTasks, setEditedTasks] = useState([]);
   const [busy, setBusy] = useState(false);
+  const [busyLabel, setBusyLabel] = useState("Working…");
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [casePanel, setCasePanel] = useState({ open: false, loading: false, data: null, error: "" });
@@ -64,19 +71,65 @@ export default function App({ onHome }) {
   const [editingDue, setEditingDue] = useState("");
   const [leaving, setLeaving] = useState(null);
 
-  const refresh = useCallback(async () => {
-    try {
-      const [c, t, a] = await Promise.all([endpoints.cases(), endpoints.tasks(), endpoints.attention()]);
-      setCases(c.items || []); setTasks(t.items || []); setAttention(a);
-      setError(""); setLoadFailed(false);
-    } catch (e) { setError(e.message); setLoadFailed(true); } finally { setLoadingData(false); }
-  }, []);
+  
+const refresh = useCallback(async () => {
+  try {
+    const [c, t, a, summary] = await Promise.all([
+      endpoints.cases(),
+      endpoints.tasks(),
+      endpoints.attention(),
+      endpoints.analytics(),
+    ]);
+
+    setCases(c.items || []);
+    setTasks(t.items || []);
+    setAttention(a);
+    setAnalytics(summary);
+
+    setError("");
+    setLoadFailed(false);
+  } catch (e) {
+    setError(e.message);
+    setLoadFailed(true);
+  } finally {
+    setLoadingData(false);
+  }
+}, []);
+
   useEffect(() => { refresh(); }, [refresh]);
 
-  const total = cases.length;
-  const resolved = cases.filter(c => isResolved(c.status)).length;
-  const active = cases.filter(c => c.status === "IN_PROGRESS" || c.status === "PENDING_VERIFICATION").length;
+ 
+  const total = analytics?.cases?.total ?? cases.length;
+
+  const resolved = analytics
+    ? (
+        analytics.cases.by_status.RESOLVED +
+        analytics.cases.by_status.CLOSED
+      )
+    : cases.filter(c => isResolved(c.status)).length;
+
+  const active = analytics
+    ? (
+        analytics.cases.by_status.IN_PROGRESS +
+        analytics.cases.by_status.PENDING_VERIFICATION
+      )
+    : cases.filter(
+        c => c.status === "IN_PROGRESS" ||
+            c.status === "PENDING_VERIFICATION"
+      ).length;
+
   const open = total - resolved - active;
+
+  const byPriority = useMemo(
+    () => PRIORITIES.map(p => ({
+      p,
+      n: analytics
+        ? (analytics.cases.by_priority[p] || 0)
+        : cases.filter(c => c.priority === p).length,
+    })),
+    [cases, analytics]
+  );
+
   const today = TODAY();
   const visibleTasks = useMemo(() => {
     const q = taskQuery.trim().toLowerCase();
@@ -84,9 +137,10 @@ export default function App({ onHome }) {
       && (!q || [t.title, t.assignee, t.case_id].some(v => String(v || "").toLowerCase().includes(q))));
   }, [tasks, taskFilter, taskQuery]);
   const taskCounts = useMemo(() => ({ ALL: tasks.length, ...Object.fromEntries(STATUSES.map(s => [s, tasks.filter(t => t.status === s).length])) }), [tasks]);
-  const byPriority = useMemo(() => PRIORITIES.map(p => ({ p, n: cases.filter(c => c.priority === p).length })), [cases]);
 
-  async function run(operation) {
+  async function run(operation, label = "Working…") {
+    if (busy) return;
+    setBusyLabel(label);
     setBusy(true); setError(""); setNotice("");
     try { await operation(); } catch (e) { setError(e.message); } finally { setBusy(false); }
   }
@@ -109,16 +163,41 @@ export default function App({ onHome }) {
     setEditedCase({ title: r.proposed_case?.title || "", description: r.proposed_case?.description || "", category: r.proposed_case?.category || "GENERAL", priority: r.proposed_case?.priority || "MEDIUM" });
     setEditedTasks((r.proposed_tasks || []).filter(t => t.routing_label !== "AI_READ_ONLY").map(t => ({ title: t.title || "", description: t.description || null, assignee: t.assignee || "", due_date: t.due_date || "", source_excerpt: t.source_excerpt || null })));
   }
+  function selectMeetingFile(event) {
+    const selected = event.target.files?.[0] || null;
+    if (!selected) { setMeetingFile(null); return; }
+    const extension = selected.name.split(".").pop()?.toLowerCase();
+    if (!SUPPORTED_MEETING_AUDIO.has(extension)) {
+      setMeetingFile(null);
+      event.target.value = "";
+      setError("Unsupported format. Use WAV, MP3, M4A, MP4, WebM or OGG.");
+      return;
+    }
+    if (selected.size === 0 || selected.size > MAX_MEETING_AUDIO_BYTES) {
+      setMeetingFile(null);
+      event.target.value = "";
+      setError("Recording must be non-empty and no larger than 25 MB.");
+      return;
+    }
+    setMeetingFile(selected);
+    setError("");
+  }
+
   function analyze(e) {
     e.preventDefault();
-    if (!meetingText.trim() && !meetingFile) return setError("Nhập transcript hoặc chọn audio.");
+    const text = meetingText.trim();
+    if (!text && !meetingFile) return setError("Nhập transcript hoặc chọn audio.");
     run(async () => {
       const form = new FormData();
       form.set("meeting_date", meetingDate);
-      if (meetingText.trim()) form.set("transcript", meetingText.trim());
-      if (meetingFile) form.set("file", meetingFile);
+      if (text) {
+        // Do not upload unused audio; transcript always takes priority.
+        form.set("transcript", text);
+      } else if (meetingFile) {
+        form.set("file", meetingFile);
+      }
       applyMeetingProposal(await endpoints.analyze(form));
-    });
+    }, text ? "Extracting incidents and tasks…" : "Uploading audio and transcribing with Whisper…");
   }
   function handleLiveTranscript(transcript) {
     // Live ASR is read-only. Analyze text using the existing human-review pipeline.
@@ -133,7 +212,7 @@ export default function App({ onHome }) {
       form.set("meeting_date", meetingDate);
       form.set("transcript", transcript);
       applyMeetingProposal(await endpoints.analyze(form));
-    });
+    }, "Analyzing live meeting transcript…");
   }
   function approve() {
     if (busy || !proposal || !editedCase) return;
@@ -260,6 +339,18 @@ export default function App({ onHome }) {
     }
   }
 
+async function reloadCaseDetail(caseId) {
+  const updated = await endpoints.caseDetail(caseId);
+
+  setCasePanel(previous =>
+    previous.open && previous.data?.case_id === caseId
+      ? { ...previous, data: updated }
+      : previous
+  );
+
+  await refresh();
+}
+
   return <div className="shell">
     <aside className="side">
       <button className="brand-side" type="button" onClick={onHome} title="Back to Get Started" aria-label="Back to FlowOps welcome">
@@ -313,6 +404,7 @@ export default function App({ onHome }) {
             </div>
           </section>
         </div>
+        <OperationsCharts data={analytics} />
         <section className="records"><div className="section-title"><h2>Incident register</h2><div><button className="text-btn" onClick={() => openAI("live")}>● Live meeting</button><button className="text-btn" onClick={() => openAI("meeting")}>+ Add meeting</button></div></div>
           <div className="table-wrap"><table><thead><tr><th>Incident</th><th>Status</th><th>Priority</th><th>Reference</th></tr></thead>
             <tbody>{(searchResults ?? cases).map(c => <tr key={c.case_id}><td className="strong">{c.title}</td><td>{c.status?.replaceAll("_", " ")}</td><td>{c.priority}</td><td className="mono"><button className="case-link" type="button" onClick={() => openCase(c.case_id)} title={c.case_id} aria-label={`Open ${c.case_id}`}>{caseLabel(c.case_id)}</button></td></tr>)}</tbody></table>
@@ -374,9 +466,24 @@ export default function App({ onHome }) {
         <p className="helper">Paste meeting notes or attach audio. Nothing is saved before approval.</p>
         <form onSubmit={analyze} className="intake-form"><label>Meeting date<input type="date" value={meetingDate} onChange={e => setMeetingDate(e.target.value)} required/></label>
           <label>Meeting transcript<textarea rows={6} placeholder="Machine A is vibrating. Lan will inspect it on Friday..." value={meetingText} onChange={e => setMeetingText(e.target.value)}/></label>
-          <label>Audio (optional)<input type="file" accept=".wav,.mp3,.m4a,.mp4" onChange={e => setMeetingFile(e.target.files?.[0] || null)}/></label>
+          <label>Recording (optional)<input type="file" accept=".wav,.mp3,.m4a,.mp4,.webm,.ogg" onChange={selectMeetingFile}/></label>
+          <p className="helper">WAV, MP3, M4A, MP4, WebM or OGG · max 25 MB. Use recordings only with participants' consent.</p>
+          {meetingFile && <p className="helper">Selected: {meetingFile.name} ({(meetingFile.size / 1024 / 1024).toFixed(1)} MB)</p>}
+          {meetingFile && meetingText.trim() && <p className="helper" role="status">You provided both text and audio. The typed transcript takes priority; this audio will NOT be uploaded or transcribed.</p>}
           <button className="btn primary" type="submit" disabled={busy}>Analyze meeting ↗</button>
         </form>
+
+{proposal && (
+  <section className="review" aria-label="Analysis provenance">
+    <div className="eyebrow">ANALYSIS / PROVENANCE</div>
+    <p className="helper">ASR: {proposal.asr_provider || "not reported"} · Case engine: {proposal.extraction_engines?.case || "not reported"} · Task engine: {proposal.extraction_engines?.tasks || "not reported"}</p>
+    {Object.values(proposal.extraction_engines || {}).some(engine => String(engine).toLowerCase().includes("offline")) &&
+      <p className="helper" role="status">Offline extraction was used for at least one proposal. Review carefully; this is not a confirmed Gemini result.</p>}
+    {(proposal.analysis_warnings || []).filter(w => !String(w).includes("AI chỉ đề xuất")).slice(0, 3).map((warning, i) => (
+      <p className="helper" role="status" key={i}>{warning}</p>
+    ))}
+  </section>
+)}
 
 {proposal?.ai_completed?.length > 0 && (
   <section className="review">
@@ -444,7 +551,7 @@ export default function App({ onHome }) {
         />}
       </>}
       </div>
-      {busy && <div role="status" className="loading"><span className="spinner" aria-hidden="true" />Working…</div>}
+      {busy && <div role="status" className="loading"><span className="spinner" aria-hidden="true" />{busyLabel}</div>}
       {error && <div role="alert" className="drawer-error">{error}</div>}
     </aside></>}
     {casePanel.open && <>
@@ -454,16 +561,14 @@ export default function App({ onHome }) {
         <div className="drawer-body">
           {casePanel.loading && <p role="status">Loading case...</p>}
           {casePanel.error && <p role="alert">{casePanel.error}</p>}
-          {casePanel.data && <>
-            <h3>{casePanel.data.title}</h3>
-            <p>{casePanel.data.description}</p>
-            <div className="case-meta">{casePanel.data.status} · {casePanel.data.priority}</div>
-            <h3>Meeting sources</h3>
-            {casePanel.data.sources?.length ? casePanel.data.sources.map(source => <div className="case-source" key={source.source_id}>
-              <div className="eyebrow">{source.source_type} / {source.source_id}</div>
-              <p>{source.content || source.excerpt || "Source text unavailable"}</p>
-            </div>) : <p className="helper">No source attached to this case.</p>}
-          </>}
+          {casePanel.data && (
+          <CaseLifecycle
+            data={casePanel.data}
+            onUpdated={() =>
+              reloadCaseDetail(casePanel.data.case_id)
+            }
+          />
+        )}
         </div>
       </aside>
     </>}

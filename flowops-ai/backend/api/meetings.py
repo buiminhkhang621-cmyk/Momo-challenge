@@ -3,7 +3,7 @@ from datetime import date
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
-from fastapi import APIRouter, Depends, File, Form, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
@@ -26,7 +26,7 @@ from backend.services.ai_task_executor import execute_safe_task
 
 router = APIRouter(prefix="/api/meetings", tags=["Meetings & ASR"])
 
-ALLOWED_AUDIO_EXTENSIONS = {".wav", ".mp3", ".m4a", ".mp4"}
+ALLOWED_AUDIO_EXTENSIONS = {".wav", ".mp3", ".m4a", ".mp4", ".webm", ".ogg"}
 MAX_AUDIO_SIZE_BYTES = 25 * 1024 * 1024  # 25 MB
 
 
@@ -45,7 +45,7 @@ def _validate_audio_bytes(content: bytes, ext: str) -> None:
     if len(content) == 0:
         raise ServiceValidationError("File âm thanh rỗng")
     if len(content) > MAX_AUDIO_SIZE_BYTES:
-        raise ServiceValidationError("Dung lượng file âm thanh vượt quá giới hạn tối đa 25MB")
+        raise HTTPException(status_code=413, detail="Audio recording exceeds 25 MB. Upload a smaller file or paste a transcript.")
 
     if ext == ".wav":
         if not (len(content) >= 12 and content[:4] == b"RIFF" and content[8:12] == b"WAVE"):
@@ -55,6 +55,13 @@ def _validate_audio_bytes(content: bytes, ext: str) -> None:
         is_frame_sync = len(content) >= 2 and content[0] == 0xFF and (content[1] & 0xE0) == 0xE0
         if not (is_id3 or is_frame_sync):
             raise ServiceValidationError("Nội dung file không đúng định dạng MP3")
+    elif ext == ".webm":
+        # EBML container marker; decoding/codec verification is done by PyAV.
+        if not content.startswith(b"\x1a\x45\xdf\xa3"):
+            raise ServiceValidationError("Nội dung file không đúng định dạng WebM")
+    elif ext == ".ogg":
+        if not content.startswith(b"OggS"):
+            raise ServiceValidationError("Nội dung file không đúng định dạng OGG")
     elif ext in {".m4a", ".mp4"}:
         if not (len(content) >= 12 and content[4:8] == b"ftyp"):
             raise ServiceValidationError(f"Nội dung file không đúng định dạng {ext.upper()}")
@@ -92,20 +99,26 @@ def _extract_proposals_for_meeting(
     model_override: Optional[str] = None,
 ):
     def _build(engine):
-        case = engine.propose_case_for_backend(
+        case_response = engine.propose_case_for_backend(
             "meeting_transcript",
             transcript,
             reference_date=meeting_date,
-        )["proposal"]
+        )
+        case = case_response["proposal"]
 
-        tasks = engine.propose_tasks_for_backend(
+        task_response = engine.propose_tasks_for_backend(
             case_id="",
             source_type="meeting_transcript",
             raw_text=transcript,
             reference_date=meeting_date,
-        )["proposal"]
+        )
+        tasks = task_response["proposal"]
 
         return {
+            "extraction_engines": {
+                "case": (case_response.get("meta") or {}).get("engine", "unknown"),
+                "tasks": (task_response.get("meta") or {}).get("engine", "unknown"),
+            },
             "proposed_case": case["proposed_case"],
             "proposed_tasks": tasks["proposed_tasks"],
             "missing_fields": list(dict.fromkeys(
@@ -141,7 +154,7 @@ def analyze_meeting_record(
 ):
     """
     Endpoint chính cho luồng cuộc họp:
-    1. Nhận file audio (.wav/.mp3/.m4a/.mp4) hoặc transcript + ngày họp.
+    1. Nhận file audio (.wav/.mp3/.m4a/.mp4/.webm/.ogg) hoặc transcript + ngày họp.
     2. Chạy ASR (Whisper của Người 1 hoặc fallback) -> transcript có timestamps.
     3. Tra cứu nhanh ngân hàng Case có sẵn (phần dễ) + trích xuất Case/Task proposals.
     4. Gắn nhãn Task Routing: AI_READ_ONLY / HUMAN_REQUIRED / NEEDS_CLARIFICATION.
@@ -152,26 +165,35 @@ def analyze_meeting_record(
     has_file = file is not None and bool(getattr(file, "filename", None)) and file.filename.strip() != ""
 
     if not has_file and not clean_transcript:
-        raise ServiceValidationError("Cần cung cấp ít nhất file âm thanh (.wav/.mp3/.m4a/.mp4) hoặc transcript")
+        raise ServiceValidationError("Cần cung cấp audio (.wav/.mp3/.m4a/.mp4/.webm/.ogg) hoặc transcript")
 
     saved_audio_path: Optional[Path] = None
     audio_meta: Optional[Dict[str, Any]] = None
+    input_warnings: List[str] = []
 
     if has_file:
         raw_name = file.filename.strip()
         ext = Path(raw_name).suffix.lower()
         if ext not in ALLOWED_AUDIO_EXTENSIONS:
             raise ServiceValidationError(
-                f"Định dạng âm thanh '{ext}' không được hỗ trợ. Chỉ chấp nhận .wav, .mp3, .m4a, .mp4"
+                f"Định dạng audio '{ext}' không hỗ trợ. Dùng .wav, .mp3, .m4a, .mp4, .webm hoặc .ogg"
             )
         content = file.file.read(MAX_AUDIO_SIZE_BYTES + 1)
         _validate_audio_bytes(content, ext)
 
-        audio_dir = Path(settings.upload_dir) / "audio"
-        audio_dir.mkdir(parents=True, exist_ok=True)
         audio_id = f"AUD-{uuid.uuid4().hex[:12]}"
-        saved_audio_path = audio_dir / f"{audio_id}{ext}"
-        saved_audio_path.write_bytes(content)
+        # Transcript has priority. Do not persist/upload-decode unused audio.
+        # Preserve the original audio metadata for compatibility with clients.
+        if clean_transcript:
+            input_warnings.append(
+                "A transcript and audio file were both provided; the supplied "
+                "transcript was used and the audio was NOT transcribed."
+            )
+        else:
+            audio_dir = Path(settings.upload_dir) / "audio"
+            audio_dir.mkdir(parents=True, exist_ok=True)
+            saved_audio_path = audio_dir / f"{audio_id}{ext}"
+            saved_audio_path.write_bytes(content)
         audio_meta = {
             "audio_id": audio_id,
             "original_filename": raw_name,
@@ -259,7 +281,8 @@ def analyze_meeting_record(
             })
 
     all_warnings = (
-        list(asr_result.get("warnings") or [])
+        input_warnings
+        + list(asr_result.get("warnings") or [])
         + asr_router_warnings
         + truncate_warnings
         + route_warnings
@@ -274,6 +297,9 @@ def analyze_meeting_record(
             "audio": audio_meta,
             "transcript": full_transcript,
             "transcript_segments": asr_result.get("segments", []),
+            "asr_provider": asr_result.get("asr_provider"),
+            "extraction_engines": proposal_data.get("extraction_engines") or {},
+            "analysis_warnings": all_warnings,
             "similar_existing_cases": similar_cases,
             "routing_recommendation": (
                 "ATTACH_OR_REVIEW_EXISTING_CASE" if has_similar else "CREATE_NEW_CASE_AFTER_APPROVAL"

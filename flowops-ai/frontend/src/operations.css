@@ -1,0 +1,262 @@
+
+/* FlowOps operational analytics */
+
+.ops-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 22px;
+  margin: 32px 0;
+}
+
+.ops-card {
+  min-width: 0;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  padding: 22px;
+}
+
+.ops-metric {
+  display: flex;
+  align-items: baseline;
+  gap: 15px;
+  margin: 22px 0 16px;
+}
+
+.ops-metric strong {
+  font-size: 2.75rem;
+  letter-spacing: -.06em;
+}
+
+.ops-metric span,
+.ops-helper {
+  color: var(--muted);
+  font-size: .74rem;
+}
+
+.ops-progress {
+  display: flex;
+  height: 10px;
+  width: 100%;
+  overflow: hidden;
+  background: #ececec;
+}
+
+.ops-progress-done { background: #171717; }
+.ops-progress-active { background: #888; }
+.ops-progress-todo { background: #d4d4d4; }
+
+.ops-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 18px;
+  color: var(--muted);
+  font-size: .76rem;
+}
+
+.ops-legend b {
+  color: var(--ink);
+  margin-left: 3px;
+}
+
+/* Incident trend */
+
+.ops-trend {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 10px;
+  height: 180px;
+  margin-top: 16px;
+}
+
+.ops-week {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  font: 500 .7rem var(--mono);
+}
+
+.ops-week b {
+  font-size: .77rem;
+}
+
+.ops-week span {
+  font-size: .58rem;
+  text-align: center;
+  white-space: nowrap;
+  color: var(--muted);
+}
+
+.ops-week-track {
+  display: flex;
+  align-items: flex-end;
+  width: 100%;
+  flex: 1;
+  background: #f0f0f0;
+}
+
+.ops-week-fill {
+  width: 100%;
+  background: #282828;
+  min-height: 0;
+}
+
+.ops-helper {
+  margin: 12px 0 0;
+}
+
+/* Case lifecycle */
+
+.case-operations h3 {
+  margin: 25px 0 11px;
+  font-size: 1rem;
+}
+
+.ops-lifecycle {
+  display: flex;
+  flex-wrap: wrap;
+  list-style: none;
+  gap: 8px;
+  padding: 0;
+  margin: 16px 0;
+}
+
+.ops-lifecycle li {
+  flex: 1 1 80px;
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  gap: 5px;
+  padding: 12px 4px;
+  border: 1px solid var(--line);
+  color: var(--muted);
+  text-align: center;
+  font-size: .68rem;
+}
+
+.ops-lifecycle li.reached {
+  background: #eee;
+  border-color: #777;
+  color: var(--ink);
+}
+
+.ops-step {
+  display: grid;
+  place-items: center;
+  height: 24px;
+  width: 24px;
+  border: 1px solid currentColor;
+  border-radius: 50%;
+}
+
+.ops-label {
+  display: grid;
+  gap: 7px;
+  margin: 12px 0;
+  font-size: .78rem;
+  font-weight: 600;
+}
+
+.ops-label input,
+.ops-label textarea {
+  width: 100%;
+  padding: 10px;
+  border: 1px solid var(--line-strong);
+  background: var(--paper);
+  color: var(--ink);
+  font-weight: 400;
+}
+
+.ops-form {
+  display: grid;
+  justify-items: start;
+  gap: 4px;
+  border: 1px solid var(--line);
+  padding: 14px;
+  margin: 12px 0;
+}
+
+.ops-form .ops-label {
+  width: 100%;
+}
+
+.ops-task {
+  display: grid;
+  gap: 8px;
+  margin: 8px 0;
+  padding: 12px;
+  border: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+
+.ops-task small,
+.ops-events small,
+.ops-resolution small {
+  display: block;
+  color: var(--muted);
+  font-size: .72rem;
+}
+
+.ops-task .btn {
+  justify-self: start;
+  padding: 7px 11px;
+  font-size: .74rem;
+}
+
+.ops-error {
+  color: #a12222;
+  font-size: .8rem;
+}
+
+.ops-success {
+  color: #17673c;
+  font-size: .8rem;
+}
+
+.ops-resolution {
+  background: var(--soft);
+  padding: 15px;
+  margin: 14px 0;
+  overflow-wrap: anywhere;
+}
+
+/* Event timeline */
+
+.ops-events {
+  border-left: 1px solid var(--line-strong);
+  list-style: none;
+  margin: 10px 0 20px 8px;
+  padding-left: 17px;
+}
+
+.ops-events li {
+  position: relative;
+  margin: 0 0 18px;
+  display: grid;
+  gap: 5px;
+  font-size: .8rem;
+}
+
+.ops-events li::before {
+  content: "";
+  position: absolute;
+  left: -22px;
+  top: 4px;
+  width: 8px;
+  height: 8px;
+  border: 1px solid var(--ink);
+  background: var(--paper);
+  border-radius: 50%;
+}
+
+.case-operations .case-source {
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 820px) {
+  .ops-grid {
+    grid-template-columns: 1fr;
+  }
+}

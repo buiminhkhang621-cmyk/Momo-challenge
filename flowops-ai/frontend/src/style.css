@@ -323,3 +323,225 @@ label { display: grid; gap: 7px; color: var(--muted); font-size: .78rem; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-delay: 0s !important; }
 }
+
+
+/* ================================================
+   FLOWOPS — SUBTLE MICRO-INTERACTIONS
+   Minimal motion, no layout changes
+   ================================================ */
+
+:root {
+  --motion-ease: cubic-bezier(.22, 1, .36, 1);
+  --motion-fast: 180ms;
+  --motion-normal: 350ms;
+}
+
+/* 1. Gentle content entrance */
+
+@keyframes fo-soft-enter {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.overview-grid,
+.ops-grid,
+.records,
+.section-title.heading,
+.task-search,
+.task-table,
+.review,
+.chat-result,
+.case-operations {
+  animation: fo-soft-enter 420ms var(--motion-ease) both;
+}
+
+.overview-grid {
+  animation-delay: 40ms;
+}
+
+.ops-grid {
+  animation-delay: 100ms;
+}
+
+.records {
+  animation-delay: 150ms;
+}
+
+/* 2. Navigation micro-interaction */
+
+.nav {
+  transition:
+    background-color var(--motion-fast) ease,
+    color var(--motion-fast) ease,
+    transform var(--motion-fast) var(--motion-ease);
+}
+
+.nav:hover:not(.active) {
+  transform: translateX(2px);
+}
+
+/* 3. Buttons — subtle lift and press */
+
+.btn,
+.search button,
+.chip {
+  transition:
+    background-color var(--motion-fast) ease,
+    border-color var(--motion-fast) ease,
+    color var(--motion-fast) ease,
+    transform var(--motion-fast) var(--motion-ease);
+}
+
+.btn:hover:not(:disabled),
+.search button:hover:not(:disabled),
+.chip:hover:not(:disabled) {
+  transform: translateY(-1px);
+}
+
+.btn:active:not(:disabled),
+.search button:active:not(:disabled),
+.chip:active:not(:disabled) {
+  transform: translateY(0) scale(.99);
+}
+
+/* 4. Search box — soft focus */
+
+.search {
+  transition:
+    border-color 200ms ease,
+    box-shadow 200ms ease;
+}
+
+.search:focus-within {
+  border-color: var(--ink);
+  box-shadow: 0 0 0 4px rgba(0, 0, 0, .045);
+}
+
+.task-search {
+  transition:
+    border-color 200ms ease,
+    box-shadow 200ms ease;
+}
+
+.task-search:focus {
+  box-shadow: 0 0 0 4px rgba(0, 0, 0, .045);
+}
+
+/* 5. Analytics cards — lightweight hover */
+
+.ops-card,
+.workflow-preview {
+  transition:
+    transform 220ms var(--motion-ease),
+    border-color 220ms ease,
+    box-shadow 220ms ease;
+}
+
+.ops-card:hover,
+.workflow-preview:hover {
+  transform: translateY(-2px);
+  border-color: var(--line-strong);
+  box-shadow: 0 10px 25px rgba(0, 0, 0, .035);
+}
+
+/* 6. Incident attention rows */
+
+.attention-item {
+  transition:
+    background-color 180ms ease,
+    transform 180ms var(--motion-ease);
+}
+
+.attention-item:hover {
+  padding-inline: 6px;
+  transform: translateX(3px);
+}
+
+/* 7. Animated chart bars */
+
+@keyframes fo-grow-x {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+
+@keyframes fo-grow-y {
+  from { transform: scaleY(0); }
+  to { transform: scaleY(1); }
+}
+
+.bar-fill,
+.ops-progress > span {
+  transform-origin: left center;
+  animation: fo-grow-x 700ms var(--motion-ease) both;
+}
+
+.ops-week-fill {
+  transform-origin: bottom center;
+  animation: fo-grow-y 750ms var(--motion-ease) both;
+}
+
+/* 8. Source and task cards */
+
+.source,
+.ops-task {
+  transition:
+    background-color 180ms ease,
+    border-color 180ms ease;
+}
+
+.source:hover,
+.ops-task:hover {
+  background-color: #f5f5f5;
+}
+
+/* 9. Smoother clickable links */
+
+.case-link,
+.text-btn {
+  transition:
+    color 180ms ease,
+    text-underline-offset 180ms ease;
+}
+
+.case-link:hover,
+.text-btn:hover {
+  text-underline-offset: 6px;
+}
+
+/* 10. Accessibility — reduced motion */
+
+@media (prefers-reduced-motion: reduce) {
+  .overview-grid,
+  .ops-grid,
+  .records,
+  .section-title.heading,
+  .task-search,
+  .task-table,
+  .review,
+  .chat-result,
+  .case-operations,
+  .bar-fill,
+  .ops-progress > span,
+  .ops-week-fill {
+    animation: none !important;
+  }
+
+  .nav:hover,
+  .btn:hover,
+  .btn:active,
+  .search button:hover,
+  .search button:active,
+  .chip:hover,
+  .chip:active,
+  .attention-item:hover,
+  .ops-card:hover,
+  .workflow-preview:hover {
+    transform: none !important;
+  }
+}

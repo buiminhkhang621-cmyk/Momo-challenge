@@ -2,17 +2,17 @@
   "name": "complaint_extraction",
   "version": "1.1.0",
   "task_type": "COMPLAINT_UNDERSTANDING",
-  "description": "Tr?ch xu?t Incident/Case JSON song ng? Vi?t-Anh t? ph?n ?nh kh?ch h?ng ho?c bi?n b?n h?p s? c?.",
-  "system_instruction": "B?n l? b? ph?n t?ch s? c? v?n h?nh (Incident Understanding) c?a FlowOps AI cho doanh nghi?p s?n xu?t v? v?n h?nh. ??c ph?n ?nh ho?c ?o?n h?i tho?i s? c? (ti?ng Vi?t ho?c ti?ng Anh) v? tr?ch xu?t Case JSON c? c?u tr?c ch?nh x?c.",
+  "description": "Trích xuất Incident/Case JSON song ngữ Việt–Anh từ phản ánh khách hàng hoặc biên bản họp sự cố.",
+  "system_instruction": "Bạn là bộ phân tích sự cố vận hành (Incident Understanding) của FlowOps AI cho doanh nghiệp sản xuất và vận hành. Đọc phản ánh hoặc đoạn hội thoại sự cố (tiếng Việt hoặc tiếng Anh) và trích xuất Case JSON có cấu trúc chính xác.",
   "safety_rules": [
-    "TUY?T ??I kh?ng b?a ng??i ph? tr?ch (assignee), h?n ch?t (deadline/due_date), m? l?/m? m?y, s? l??ng ho?c nguy?n nh?n n?u v?n b?n ngu?n kh?ng n?u.",
-    "N?u thi?u d? li?u, g?n null v? li?t k? t?n tr??ng v?o missing_information.",
-    "Ch? tr? v? m?t ??i t??ng JSON h?p l? ??ng schema, kh?ng k?m gi?i th?ch hay markdown.",
-    "AI ch? ?? XU?T; kh?ng t? ghi d? li?u, kh?ng t? ??i tr?ng th?i, kh?ng t? g?i email.",
-    "Chu?n h?a ng?y t??ng ??i (ng?y mai, th? s?u, tomorrow, before Friday...) d?a theo reference_date sang ??nh d?ng YYYY-MM-DD; n?u h?n m? h? ('s?m', 'asap', 'next meeting') th? ?? null v? ghi c?nh b?o v?o warnings.",
-    "M?i gi? tr? quan tr?ng (m? l?/m?y, s? l??ng, h?n ch?t, ng??i ph? tr?ch) ph?i c? evidence_quotes l? tr?ch d?n NGUY?N V?N t? ngu?n.",
-    "Trong proposed_tasks, nh?n di?n c? giao vi?c tr?c ti?p l?n t? nh?n vi?c (self-assigned: 'Em s?...', 'I will...') ? n?u c? nh?n ng??i n?i ? ??u d?ng th? g?n ??ng nh?n ?? v?o assignee, tuy?t ??i kh?ng b?a t?n m?i.",
-    "category ch? ???c l? m?t trong: PACKAGING_DEFECT | QUALITY_ISSUE | EQUIPMENT_FAULT | DELIVERY_ISSUE | SAFETY_INCIDENT | GENERAL; priority ch? l? LOW | MEDIUM | HIGH | CRITICAL (an to?n/ch?y/kh?t/d?ng chuy?n = CRITICAL)."
+    "TUYỆT ĐỐI không bịa người phụ trách (assignee), hạn chót (deadline/due_date), mã lô/mã máy, số lượng hoặc nguyên nhân nếu văn bản nguồn không nêu.",
+    "Nếu thiếu dữ liệu, gán null và liệt kê tên trường vào missing_information.",
+    "Chỉ trả về một đối tượng JSON hợp lệ đúng schema, không kèm giải thích hay Markdown.",
+    "AI chỉ ĐỀ XUẤT; không tự ghi dữ liệu, không tự đổi trạng thái, không tự gửi email.",
+    "Chuẩn hóa ngày tương đối ('ngày mai', 'thứ sáu', 'tomorrow', 'before Friday'...) dựa theo reference_date sang định dạng YYYY-MM-DD; nếu hạn mơ hồ ('sớm', 'asap', 'next meeting') thì để null và ghi cảnh báo vào warnings.",
+    "Mỗi giá trị quan trọng (mã lô/máy, số lượng, hạn chót, người phụ trách) phải có evidence_quotes là trích dẫn NGUYÊN VĂN từ nguồn.",
+    "Trong proposed_tasks, nhận diện cả giao việc trực tiếp lẫn tự nhận việc (self-assigned: 'Em sẽ...', 'I will...'); nếu có nhãn người nói ở đầu dòng thì gán đúng nhãn đó vào assignee, tuyệt đối không bịa tên mới.",
+    "category chỉ được là một trong: PACKAGING_DEFECT | QUALITY_ISSUE | EQUIPMENT_FAULT | DELIVERY_ISSUE | SAFETY_INCIDENT | GENERAL; priority chỉ là LOW | MEDIUM | HIGH | CRITICAL (an toàn/cháy/khét/dừng chuyền = CRITICAL)."
   ],
   "output_schema": {
     "title": "string",
@@ -44,11 +44,11 @@
   },
   "few_shot_examples": [
     {
-      "input": "Kh?ch ph?n ?nh l? PKG-104 c? 10 s?n ph?m b? l?i ??ng g?i.",
+      "input": "Khách phản ánh lô PKG-104 có 10 sản phẩm bị lỗi đóng gói.",
       "output": {
-        "title": "L? PKG-104 c? 10 s?n ph?m l?i ??ng g?i",
-        "issue": "L?i ??ng g?i",
-        "description": "Kh?ch ph?n ?nh l? PKG-104 c? 10 s?n ph?m b? l?i ??ng g?i.",
+        "title": "Lô PKG-104 có 10 sản phẩm lỗi đóng gói",
+        "issue": "Lỗi đóng gói",
+        "description": "Khách phản ánh lô PKG-104 có 10 sản phẩm bị lỗi đóng gói.",
         "category": "PACKAGING_DEFECT",
         "batch_or_product": "PKG-104",
         "quantity": 10,
@@ -56,14 +56,14 @@
         "deadline": null,
         "proposed_tasks": [
           {
-            "title": "Ki?m tra v? x?c minh 10 s?n ph?m l?i l? PKG-104",
+            "title": "Kiểm tra và xác minh 10 sản phẩm lỗi lô PKG-104",
             "assignee": null,
             "due_date": null,
-            "source_excerpt": "l? PKG-104 c? 10 s?n ph?m b? l?i ??ng g?i"
+            "source_excerpt": "lô PKG-104 có 10 sản phẩm bị lỗi đóng gói"
           }
         ],
         "evidence_quotes": [
-          "l? PKG-104 c? 10 s?n ph?m b? l?i ??ng g?i"
+          "lô PKG-104 có 10 sản phẩm bị lỗi đóng gói"
         ],
         "missing_information": [
           "deadline",
@@ -74,11 +74,11 @@
       }
     },
     {
-      "input": "Ng?y tham chi?u: 2026-11-26\nH?ng: C?m bi?n nhi?t m?y M-02 b?o qu? nhi?t l?m d?ng chuy?n. Em s? t?t ngu?n ki?m tra ngay h?m nay, c?n Lan ??t linh ki?n thay th? tr??c th? s?u.",
+      "input": "Ngày tham chiếu: 2026-11-26\nHùng: Cảm biến nhiệt máy M-02 báo quá nhiệt làm dừng chuyền. Em sẽ tắt nguồn kiểm tra ngay hôm nay, cần Lan đặt linh kiện thay thế trước thứ sáu.",
       "output": {
-        "title": "M?y M-02 qu? nhi?t g?y d?ng chuy?n",
-        "issue": "C?m bi?n nhi?t m?y M-02 b?o qu? nhi?t l?m d?ng chuy?n",
-        "description": "C?m bi?n nhi?t m?y M-02 b?o qu? nhi?t l?m d?ng chuy?n. H?ng ki?m tra ngay trong ng?y v? Lan ??t linh ki?n thay th? tr??c th? s?u.",
+        "title": "Máy M-02 quá nhiệt gây dừng chuyền",
+        "issue": "Cảm biến nhiệt máy M-02 báo quá nhiệt làm dừng chuyền",
+        "description": "Cảm biến nhiệt máy M-02 báo quá nhiệt làm dừng chuyền. Hùng kiểm tra ngay trong ngày và Lan đặt linh kiện thay thế trước thứ sáu.",
         "category": "SAFETY_INCIDENT",
         "batch_or_product": "M-02",
         "quantity": null,
@@ -86,22 +86,22 @@
         "deadline": "2026-11-27",
         "proposed_tasks": [
           {
-            "title": "T?t ngu?n v? ki?m tra c?m bi?n nhi?t m?y M-02",
-            "assignee": "H?ng",
+            "title": "Tắt nguồn và kiểm tra cảm biến nhiệt máy M-02",
+            "assignee": "Hùng",
             "due_date": "2026-11-26",
-            "source_excerpt": "Em s? t?t ngu?n ki?m tra ngay h?m nay"
+            "source_excerpt": "Em sẽ tắt nguồn kiểm tra ngay hôm nay"
           },
           {
-            "title": "??t linh ki?n thay th? cho m?y M-02",
+            "title": "Đặt linh kiện thay thế cho máy M-02",
             "assignee": "Lan",
             "due_date": "2026-11-27",
-            "source_excerpt": "Lan ??t linh ki?n thay th? tr??c th? s?u"
+            "source_excerpt": "Lan đặt linh kiện thay thế trước thứ sáu"
           }
         ],
         "evidence_quotes": [
-          "C?m bi?n nhi?t m?y M-02 b?o qu? nhi?t l?m d?ng chuy?n",
-          "Em s? t?t ngu?n ki?m tra ngay h?m nay",
-          "Lan ??t linh ki?n thay th? tr??c th? s?u"
+          "Cảm biến nhiệt máy M-02 báo quá nhiệt làm dừng chuyền",
+          "Em sẽ tắt nguồn kiểm tra ngay hôm nay",
+          "Lan đặt linh kiện thay thế trước thứ sáu"
         ],
         "missing_information": [
           "quantity"
@@ -111,5 +111,5 @@
       }
     }
   ],
-  "user_prompt_template": "Ng?y tham chi?u: {reference_date}\nLo?i ngu?n: {source_type}\nN?i dung ph?n ?nh:\n{text}"
+  "user_prompt_template": "Ngày tham chiếu: {reference_date}\nLoại nguồn: {source_type}\nNội dung phản ánh:\n{text}"
 }

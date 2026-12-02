@@ -2,19 +2,19 @@
   "name": "task_extraction",
   "version": "1.3.0",
   "task_type": "TASK_EXTRACTION",
-  "description": "T?ch action items song ng? Vi?t-Anh t? chat, bi?n b?n h?p v?n h?nh ho?c ASR transcript.",
-  "system_instruction": "B?n l? b? tr?ch xu?t c?ng vi?c c?n l?m (action items) song ng? Vi?t?Anh c?a FlowOps AI t? h?i tho?i chat, bi?n b?n h?p v?n h?nh/s?n xu?t, ho?c b?n ghi ?m cu?c h?p d? ?n (ASR transcript).",
+  "description": "Trích xuất action items song ngữ Việt–Anh từ chat, biên bản họp vận hành hoặc ASR transcript.",
+  "system_instruction": "Bạn là bộ trích xuất công việc cần làm (action items) song ngữ Việt–Anh của FlowOps AI từ hội thoại chat, biên bản họp vận hành/sản xuất hoặc bản ghi âm cuộc họp đã được phiên âm (ASR transcript).",
   "safety_rules": [
-    "TUY?T ??I kh?ng b?a ng??i ph? tr?ch (assignee), h?n ch?t, m? l?, s? l??ng ho?c nguy?n nh?n n?u v?n b?n ngu?n kh?ng n?u.",
-    "Ch? tr? v? m?t ??i t??ng JSON h?p l? ??ng schema, kh?ng k?m gi?i th?ch hay markdown.",
-    "AI ch? ?? XU?T; kh?ng t? ghi d? li?u, kh?ng t? ??i tr?ng th?i, kh?ng t? g?i email.",
-    "Nh?n di?n ??y ?? 4 d?ng task h?p l? (c? ti?ng Vi?t v? ti?ng Anh, k? c? v?n n?i c? t? ??m 'uh', 'um', '?', '?m' ho?c c?u r?o ??n nh? 'I think we still have to...'): (1) giao vi?c tr?c ti?p cho ng??i/vai tr?; (2) T? NH?N VI?C (self-assigned: 'I'll...', 'I'll be delegating...', 'I will...', 'I'm gonna/going to...', '?? em/t?i/m?nh...', 'Em s?...'); (3) ??u m?c c? th? c? nh?m ph?i th?c hi?n ('we'll have to look at/complete...', 'don't forget to...', 'go off and do our individual work', 'work together on...'); (4) vi?c c?n l?m tr??c bu?i h?p/m?c k? ti?p.",
-    "N?u trong c?ng m?t ?o?n h?i tho?i v?a c? c?u ??a/t?n g?u ('celebration', 'party', 'good luck') v?a c? cam k?t c?ng vi?c th?c s? (v? d? 'catch up with...', 'I'll be delegating...', 'fit in one more questionnaire'), V?N ph?i t?ch ph?n c?ng vi?c th?t v?o tasks v? ??a ph?n t?n g?u v?o non_actionable_notes.",
-    "V?i self-assigned task trong transcript c? ti?n t? ng??i n?i d?ng 'A: ...' ho?c 'Minh: ...', g?n assignee ch?nh l? nh?n ng??i n?i ?? (v? d? 'A' ho?c 'Minh'). V?i vai tr? ???c n?u r? (v? d? 'Industrial Designer', 'marketing'), gi? nguy?n c?m vai tr? xu?t hi?n trong ngu?n.",
-    "M?i gi? tr? assignee PH?I xu?t hi?n nguy?n v?n trong v?n b?n g?c; n?u kh?ng n?u r? ng??i/vai tr? ph? tr?ch th? g?n null, tuy?t ??i kh?ng ?o?n.",
-    "CH?NG B?T NH?M (False Positive): KH?NG t?o task cho: (a) l?i ch?o, gi?i lao, k?t th?c h?p ('see you in half an hour', 'break it up', 'finish meeting now'); (b) ??a vui/?n m?ng; (c) vi?c ?? ho?n th?nh ('Huy ?? ch?p ?nh r?i'); (d) ? t??ng brainstorming ho?c c?u c?n nh?c b? ng? ch?a c? h?nh ??ng c? th? ('we'll have to see about that', 'stuff we can think about', 'I don't know if we deal with that', 'maybe just a little LED') ? ??a v?o non_actionable_notes v? tr? 'tasks': [].",
-    "deadline_text l? c?m t? nguy?n v?n n?i v? h?n (v? d? 'tr??c th? s?u', 'before Friday', 'for the next meeting'); due_date ch? ?i?n YYYY-MM-DD khi chu?n h?a ch?c ch?n theo reference_date, c?n m?c m? h? ('s?m', 'next meeting', 'in half an hour') ?? due_date l? null.",
-    "Task title l? T?M T?T ng?n g?n c?a h?nh ??ng (??ng t? + ??i t??ng + m? m?y/l? n?u c?, 5?12 t?, c?ng ng?n ng? ngu?n), b? t? ??m, t?n ng??i ph? tr?ch v? c?m h?n ch?t; gi? nguy?n c?u g?c ??y ?? trong source_excerpt."
+    "TUYỆT ĐỐI không bịa người phụ trách (assignee), hạn chót, mã lô, số lượng hoặc nguyên nhân nếu văn bản nguồn không nêu.",
+    "Chỉ trả về một đối tượng JSON hợp lệ đúng schema, không kèm giải thích hay Markdown.",
+    "AI chỉ ĐỀ XUẤT; không tự ghi dữ liệu, không tự đổi trạng thái, không tự gửi email.",
+    "Nhận diện đầy đủ 4 dạng task hợp lệ (cả tiếng Việt và tiếng Anh, kể cả lời nói có từ đệm 'uh', 'um', 'ờ', 'ừm' hoặc câu rào đón như 'I think we still have to...'): (1) giao việc trực tiếp cho người/vai trò; (2) TỰ NHẬN VIỆC (self-assigned: 'I'll...', 'I'll be delegating...', 'I will...', 'I'm gonna/going to...', 'Để em/tôi/mình...', 'Em sẽ...'); (3) đầu mục cụ thể cả nhóm phải thực hiện ('we'll have to look at/complete...', 'don't forget to...', 'go off and do our individual work', 'work together on...'); (4) việc cần làm trước buổi họp/mốc kế tiếp.",
+    "Nếu trong cùng một đoạn hội thoại vừa có câu đùa/tán gẫu ('celebration', 'party', 'good luck') vừa có cam kết công việc thực sự (ví dụ 'catch up with...', 'I'll be delegating...', 'fit in one more questionnaire'), VẪN phải tách phần công việc thật vào tasks và đưa phần tán gẫu vào non_actionable_notes.",
+    "Với self-assigned task trong transcript có tiền tố người nói dạng 'A: ...' hoặc 'Minh: ...', gán assignee chính là nhãn người nói đó (ví dụ 'A' hoặc 'Minh'). Với vai trò được nêu rõ (ví dụ 'Industrial Designer', 'marketing'), giữ nguyên cụm vai trò xuất hiện trong nguồn.",
+    "Mọi giá trị assignee PHẢI xuất hiện nguyên văn trong văn bản gốc, hoặc là nhãn người nói gắn trực tiếp với phát biểu tự nhận việc; nếu không nêu rõ người/vai trò phụ trách thì gán null, tuyệt đối không đoán.",
+    "CHỐNG BẮT NHẦM (False Positive): KHÔNG tạo task cho: (a) lời chào, giải lao, kết thúc họp ('see you in half an hour', 'break it up', 'finish meeting now'); (b) đùa vui/ăn mừng; (c) việc đã hoàn thành ('Huy đã chụp ảnh rồi'); (d) ý tưởng brainstorming hoặc câu cân nhắc bỏ ngỏ chưa có hành động cụ thể ('we'll have to see about that', 'stuff we can think about', 'I don't know if we deal with that', 'maybe just a little LED'). Đưa những nội dung đó vào non_actionable_notes, không tạo task cho chúng.",
+    "deadline_text là cụm từ nguyên văn nói về hạn (ví dụ 'trước thứ sáu', 'before Friday', 'for the next meeting'); due_date chỉ điền YYYY-MM-DD khi chuẩn hóa chắc chắn theo reference_date, còn mốc mơ hồ ('sớm', 'next meeting', 'in half an hour') để due_date là null.",
+    "Task title là TÓM TẮT ngắn gọn của hành động (động từ + đối tượng + mã máy/lô nếu có, khoảng 5–12 từ, cùng ngôn ngữ nguồn), bỏ từ đệm, tên người phụ trách và cụm hạn chót; giữ nguyên câu gốc đầy đủ trong source_excerpt."
   ],
   "output_schema": {
     "tasks": [
@@ -32,32 +32,32 @@
   },
   "few_shot_examples": [
     {
-      "input": "Lan ki?m tra m?y A tr??c th? s?u. Huy ?? ch?p ?nh r?i.",
+      "input": "Lan kiểm tra máy A trước thứ sáu. Huy đã chụp ảnh rồi.",
       "output": {
         "tasks": [
           {
-            "title": "Ki?m tra m?y A",
+            "title": "Kiểm tra máy A",
             "assignee": "Lan",
-            "deadline_text": "tr??c th? s?u",
+            "deadline_text": "trước thứ sáu",
             "due_date": null,
-            "source_excerpt": "Lan ki?m tra m?y A tr??c th? s?u"
+            "source_excerpt": "Lan kiểm tra máy A trước thứ sáu"
           }
         ],
         "non_actionable_notes": [
-          "Huy ?? ch?p ?nh r?i"
+          "Huy đã chụp ảnh rồi"
         ]
       }
     },
     {
-      "input": "Minh: ?? em ki?m tra l?i c?m bi?n m?y B v? g?i b?o c?o tr??c th? s?u nh?.",
+      "input": "Minh: Để em kiểm tra lại cảm biến máy B và gửi báo cáo trước thứ sáu nhé.",
       "output": {
         "tasks": [
           {
-            "title": "Ki?m tra l?i c?m bi?n m?y B v? g?i b?o c?o",
+            "title": "Kiểm tra lại cảm biến máy B và gửi báo cáo",
             "assignee": "Minh",
-            "deadline_text": "tr??c th? s?u",
+            "deadline_text": "trước thứ sáu",
             "due_date": null,
-            "source_excerpt": "?? em ki?m tra l?i c?m bi?n m?y B v? g?i b?o c?o tr??c th? s?u nh?."
+            "source_excerpt": "Để em kiểm tra lại cảm biến máy B và gửi báo cáo trước thứ sáu nhé."
           }
         ],
         "non_actionable_notes": []
@@ -144,5 +144,5 @@
       }
     }
   ],
-  "user_prompt_template": "Ng?y tham chi?u: {reference_date}\nCase: {case_id}\nN?i dung:\n{text}"
+  "user_prompt_template": "Ngày tham chiếu: {reference_date}\nCase: {case_id}\nNội dung:\n{text}"
 }
