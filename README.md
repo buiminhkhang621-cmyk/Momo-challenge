@@ -1,6 +1,6 @@
 <div align="center">
-  <img src="frontend/public/flowops-logo.png" alt="FlowOps logo" width="104" />
-  <h1>FlowOps.</h1>
+  <img src="flowops-ai/frontend/public/flowops-logo.png" alt="FlowOps logo" width="104" />
+  <h1>FlowOps</h1>
   <p><strong>From meeting notes to action.</strong></p>
   <p>One workspace for incidents, decisions, and the work that follows.</p>
   <p>
