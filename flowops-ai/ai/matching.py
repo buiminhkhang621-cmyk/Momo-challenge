@@ -1,4 +1,5 @@
-"""Match operational updates against existing tasks and identify conflicts or duplicates."""
+"""Task matching, duplicate detection, and conflict identification."""
+
 from __future__ import annotations
 
 import re

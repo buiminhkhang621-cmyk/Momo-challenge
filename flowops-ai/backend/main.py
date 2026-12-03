@@ -10,7 +10,6 @@ from backend.db.database import engine
 from backend.rate_limit import DemoRateLimitMiddleware
 
 from backend.api.ai import router as ai_router
-from backend.api.analytics import router as analytics_router
 from backend.api.cases import router as cases_router
 from backend.api.evidence import router as evidence_router
 from backend.api.tasks import router as tasks_router
@@ -20,6 +19,7 @@ from backend.api.operations import router as operations_router
 from backend.config import settings
 from backend.services.errors import ConflictError, NotFoundError, ServiceValidationError
 from backend.services.workflow_service import InvalidStateTransition
+from backend.api.analytics import router as analytics_router
 
 logger = logging.getLogger(__name__)
 
@@ -42,7 +42,6 @@ app.add_middleware(
     allow_credentials=False,
     allow_methods=["*"],
     allow_headers=["*"],
-    expose_headers=["Retry-After"],
 )
 
 
@@ -144,7 +143,6 @@ async def generic_exception_handler(request: Request, exc: Exception):
     )
 
 
-app.include_router(analytics_router)
 app.include_router(cases_router)
 app.include_router(tasks_router)
 app.include_router(evidence_router)
@@ -152,6 +150,7 @@ app.include_router(ai_router)
 app.include_router(meetings_router)
 app.include_router(live_meetings_router)
 app.include_router(operations_router)
+app.include_router(analytics_router)
 
 @app.get("/health")
 def health_check():
