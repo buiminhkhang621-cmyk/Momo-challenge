@@ -146,7 +146,6 @@ python -m uvicorn backend.main:app --reload --port 8000
 For a fresh local demo database with the built-in sample case, run `python -m backend.db.init_db` instead of the bootstrap command. That demo initialization includes assertions intended for a fresh database; use the idempotent bootstrap for existing deployments.
 
 - API: <http://127.0.0.1:8000>
-- Interactive API documentation: <http://127.0.0.1:8000/docs>
 - Health check: <http://127.0.0.1:8000/health>
 - Database readiness: <http://127.0.0.1:8000/ready>
 
@@ -165,8 +164,6 @@ Open <http://localhost:5173> and select **Get started**. Vite proxies local API 
 ## Deployment
 
 ### Railway — backend
-
-Deploy the repository root using the provided `Dockerfile` and `railway.json`. Attach a persistent volume at `/data`, run one instance with one Uvicorn worker, and generate an HTTPS domain for the API. The startup command bootstraps the database before launching the server.
 
 In the Railway backend service's **Variables** tab, configure:
 
