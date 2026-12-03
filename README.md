@@ -10,8 +10,8 @@
     <img alt="Gemini" src="https://img.shields.io/badge/Gemini-AI-171717?style=flat-square" />
     <img alt="SQLite" src="https://img.shields.io/badge/SQLite-Storage-171717?style=flat-square" />
   </p>
-  <p><a href="#quick-start">Quick start</a> · <a href="#how-it-works">Workflow</a> · <a href="#evaluation">Evaluation</a> · <a href="#deployment">Deployment</a></p>
-  <p>MoMo TechDay 2026 · AI Assistant</p>
+  <p><a href="#quick-start">Quick start</a> - <a href="#how-it-works">Workflow</a> - <a href="#evaluation">Evaluation</a> - <a href="#deployment">Deployment</a></p>
+  <p>MoMo TechDay 2026 - AI Assistant</p>
 </div>
 
 ---
