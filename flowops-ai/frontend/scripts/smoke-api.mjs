@@ -8,6 +8,7 @@ const checks = [
   ["GET follow-up", "/api/follow-up/tasks?due_within_days=2", d => d.summary && "overdue_count" in d.summary],
   ["POST search", "/api/search/cases", d => Array.isArray(d.items), { query: "machine", top_k: 5 }],
   ["POST ai chat", "/api/ai/chat", d => typeof d.answer === "string", { message: "Which issues came up with machine A?" }],
+  ["GET analytics", "/api/analytics/overview", d => d && d.success === true && d.data && typeof d.data.cases.total === "number" && Array.isArray(d.data.incident_trend)],
 ];
 let failed = 0;
 for (const [name, path, test, body] of checks) {

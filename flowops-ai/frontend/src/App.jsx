@@ -46,6 +46,7 @@ export default function App({ onHome }) {
   const [tasks, setTasks] = useState([]);
   const [attention, setAttention] = useState(null);
   const [analytics, setAnalytics] = useState(null);
+  const [analyticsUnavailable, setAnalyticsUnavailable] = useState(false);
   const [query, setQuery] = useState("");
   const [searchResults, setSearchResults] = useState(null);
   const [taskFilter, setTaskFilter] = useState("ALL");
@@ -72,63 +73,63 @@ export default function App({ onHome }) {
   const [leaving, setLeaving] = useState(null);
 
   
-const refresh = useCallback(async () => {
-  try {
-    const [c, t, a, summary] = await Promise.all([
-      endpoints.cases(),
-      endpoints.tasks(),
-      endpoints.attention(),
-      endpoints.analytics(),
-    ]);
+  const refresh = useCallback(async () => {
+    // Analytics is optional and must not block the incident and task lists.
+    const analyticsRequest = endpoints.analytics()
+      .then(data => {
+        if (!Number.isFinite(data?.cases?.total) ||
+            !data.cases.by_status || !data.cases.by_priority) {
+          throw new Error("Invalid analytics response.");
+        }
+        setAnalytics(data);
+        setAnalyticsUnavailable(false);
+      })
+      .catch(() => {
+        setAnalytics(null);
+        setAnalyticsUnavailable(true);
+      });
 
-    setCases(c.items || []);
-    setTasks(t.items || []);
-    setAttention(a);
-    setAnalytics(summary);
+    try {
+      const [c, t, a] = await Promise.all([
+        endpoints.cases(),
+        endpoints.tasks(),
+        endpoints.attention(),
+      ]);
 
-    setError("");
-    setLoadFailed(false);
-  } catch (e) {
-    setError(e.message);
-    setLoadFailed(true);
-  } finally {
-    setLoadingData(false);
-  }
-}, []);
+      setCases(c.items || []);
+      setTasks(t.items || []);
+      setAttention(a);
+      setError("");
+      setLoadFailed(false);
+    } catch (e) {
+      setError(e.message);
+      setLoadFailed(true);
+    } finally {
+      setLoadingData(false);
+    }
+
+    await analyticsRequest;
+  }, []);
 
   useEffect(() => { refresh(); }, [refresh]);
 
- 
-  const total = analytics?.cases?.total ?? cases.length;
+  const analyticsReady = !analyticsUnavailable && !!analytics?.cases;
+  const statusCounts = analytics?.cases?.by_status ?? {};
+  const priorityCounts = analytics?.cases?.by_priority ?? {};
 
-  const resolved = analytics
-    ? (
-        analytics.cases.by_status.RESOLVED +
-        analytics.cases.by_status.CLOSED
-      )
-    : cases.filter(c => isResolved(c.status)).length;
+  const total = analyticsReady ? analytics.cases.total : null;
+  const resolved = analyticsReady
+    ? (statusCounts.RESOLVED ?? 0) + (statusCounts.CLOSED ?? 0)
+    : null;
+  const active = analyticsReady
+    ? (statusCounts.IN_PROGRESS ?? 0) + (statusCounts.PENDING_VERIFICATION ?? 0)
+    : null;
+  const open = analyticsReady ? (statusCounts.OPEN ?? 0) : null;
 
-  const active = analytics
-    ? (
-        analytics.cases.by_status.IN_PROGRESS +
-        analytics.cases.by_status.PENDING_VERIFICATION
-      )
-    : cases.filter(
-        c => c.status === "IN_PROGRESS" ||
-            c.status === "PENDING_VERIFICATION"
-      ).length;
-
-  const open = total - resolved - active;
-
-  const byPriority = useMemo(
-    () => PRIORITIES.map(p => ({
-      p,
-      n: analytics
-        ? (analytics.cases.by_priority[p] || 0)
-        : cases.filter(c => c.priority === p).length,
-    })),
-    [cases, analytics]
-  );
+  const byPriority = PRIORITIES.map(p => ({
+    p,
+    n: analyticsReady ? (priorityCounts[p] ?? 0) : null,
+  }));
 
   const today = TODAY();
   const visibleTasks = useMemo(() => {
@@ -393,18 +394,19 @@ async function reloadCaseDetail(caseId) {
             </>}
           </section>
           <section className="hero"><div className="eyebrow">INCIDENTS ON RECORD</div>
-            <div className="metric"><strong>{total}</strong><span>total</span></div>
-            <div className="statusbar" aria-label={`${resolved} resolved, ${active} active, ${open} open`}>
-              {total > 0 && <><div className="seg resolved" style={{ width: `${resolved / total * 100}%` }}/><div className="seg active" style={{ width: `${active / total * 100}%` }}/><div className="seg open" style={{ width: `${open / total * 100}%` }}/></>}
+            {analyticsUnavailable && <div className="state-card" role="status"><strong>Analytics unavailable</strong><p>Aggregate statistics could not be loaded. Incident and task records remain available if their requests succeed.</p><button type="button" className="btn" onClick={refresh}>Retry ↻</button></div>}
+            <div className="metric"><strong>{total === null ? "—" : total}</strong><span>total</span></div>
+            <div className="statusbar" aria-label={`${resolved === null ? "—" : resolved} resolved, ${active === null ? "—" : active} active, ${open === null ? "—" : open} open`}>
+              {total !== null && total > 0 && <><div className="seg resolved" style={{ width: `${(resolved ?? 0) / total * 100}%` }}/><div className="seg active" style={{ width: `${(active ?? 0) / total * 100}%` }}/><div className="seg open" style={{ width: `${(open ?? 0) / total * 100}%` }}/></>}
             </div>
-            <div className="legend"><span><i className="dot resolved"/>Resolved {resolved}</span><span><i className="dot active"/>Active {active}</span><span><i className="dot open"/>Open {open}</span></div>
+            <div className="legend"><span><i className="dot resolved"/>Resolved {resolved === null ? "—" : resolved}</span><span><i className="dot active"/>Active {active === null ? "—" : active}</span><span><i className="dot open"/>Open {open === null ? "—" : open}</span></div>
             <div className="eyebrow chart-title">BY PRIORITY</div>
-            <div className="bars" role="img" aria-label={byPriority.map(x => `${x.p} ${x.n}`).join(", ")}>
-              {byPriority.map(({ p, n }) => <div className="bar-row" key={p}><span>{p}</span><div className="bar-track"><div className="bar-fill" style={{ width: `${total ? n / total * 100 : 0}%` }} /></div><strong>{n}</strong></div>)}
+            <div className="bars" role="img" aria-label={byPriority.map(x => `${x.p} ${x.n === null ? "—" : x.n}`).join(", ")}>
+              {byPriority.map(({ p, n }) => <div className="bar-row" key={p}><span>{p}</span><div className="bar-track"><div className="bar-fill" style={{ width: `${total > 0 && n !== null ? (n / total) * 100 : 0}%` }} /></div><strong>{n === null ? "—" : n}</strong></div>)}
             </div>
           </section>
         </div>
-        <OperationsCharts data={analytics} />
+        {analyticsReady && <OperationsCharts data={analytics} />}
         <section className="records"><div className="section-title"><h2>Incident register</h2><div><button className="text-btn" onClick={() => openAI("live")}>● Live meeting</button><button className="text-btn" onClick={() => openAI("meeting")}>+ Add meeting</button></div></div>
           <div className="table-wrap"><table><thead><tr><th>Incident</th><th>Status</th><th>Priority</th><th>Reference</th></tr></thead>
             <tbody>{(searchResults ?? cases).map(c => <tr key={c.case_id}><td className="strong">{c.title}</td><td>{c.status?.replaceAll("_", " ")}</td><td>{c.priority}</td><td className="mono"><button className="case-link" type="button" onClick={() => openCase(c.case_id)} title={c.case_id} aria-label={`Open ${c.case_id}`}>{caseLabel(c.case_id)}</button></td></tr>)}</tbody></table>

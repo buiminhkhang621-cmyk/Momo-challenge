@@ -2,7 +2,7 @@
 """Aggregated dashboard statistics from SQLite."""
 
 from collections import Counter
-from datetime import date, datetime, time, timedelta
+from datetime import date, datetime, time, timedelta, timezone
 
 from fastapi import APIRouter, Depends
 from sqlalchemy import func, select
@@ -42,7 +42,7 @@ def analytics_overview(db: Session = Depends(get_db)):
     )
 
     # Six weeks, including the current partial UTC week.
-    today = datetime.utcnow().date()
+    today = datetime.now(timezone.utc).date()
     current_monday = today - timedelta(days=today.weekday())
     first_monday = current_monday - timedelta(weeks=5)
 

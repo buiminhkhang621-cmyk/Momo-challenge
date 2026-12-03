@@ -1,12 +1,15 @@
-"""
-Resolution service for FlowOps AI.
+"""Resolution service for FlowOps AI.
 
-Quản lý bản ghi Resolution (kết quả xử lý đã được người dùng xác nhận) cho Case.
-Chỉ nhận SQLAlchemy Session từ caller, chỉ flush(), không commit().
-Tạo Resolution trước, sau đó gọi D4 change_case_status để chuyển Case sang RESOLVED
-trong cùng Session/transaction. Không tự set Case.status thủ công; không tạo event
-CASE_RESOLVED trùng (D4 là chủ sở hữu event đó).
+Manage verified Resolution records (case resolution results confirmed by a user).
+
+Ownership: Backend Team (Resolution management, verified resolution creation, case resolution).
+Transaction invariant: receives SQLAlchemy Session from caller; only db.add() and
+db.flush(), no self commit(); create Resolution first, then call D4
+change_case_status to move Case to RESOLVED in the same Session/transaction; does
+not set Case.status directly; does not create a duplicate CASE_RESOLVED event
+(D4 owns that event).
 """
+
 
 from datetime import datetime, timezone
 from typing import Optional

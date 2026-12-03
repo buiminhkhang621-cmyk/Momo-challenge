@@ -1,12 +1,14 @@
-"""
-Case service layer for FlowOps AI.
+"""Case service layer for FlowOps AI.
 
-Quy ước:
-- Nhận SQLAlchemy Session từ caller, không tự tạo global session.
-- Chỉ db.add(...) và db.flush(), không tự db.commit().
-- Tạo ID bằng uuid.uuid4().hex với prefix CASE-.
-- Không cho sửa status trực tiếp (để D4 workflow_service quản lý).
+Case CRUD, status management, and validation.
+
+Ownership: Backend Team (Case CRUD, status management, validation).
+Transaction invariant: receives SQLAlchemy Session from caller, does not create a
+global session; only db.add() and db.flush(), no self commit(); ID generated as
+uuid.uuid4().hex with prefix CASE-; status is not set directly (D4 workflow_service
+owns state transitions and events).
 """
+
 
 import uuid
 from sqlalchemy.orm import Session

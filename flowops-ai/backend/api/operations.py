@@ -163,11 +163,13 @@ def external_web_search_skill(payload: WebSearchRequest):
         return {
             "query": clean_query,
             "provider": "mock",
+            "simulated": True,
+            "warning": "Kết quả được mô phỏng (demo) — không gọi API tìm kiếm thật và không phải nguồn thực tế.",
             "results": [
                 {
                     "title": f"Tài liệu tham khảo quy trình xử lý: {clean_query}",
                     "url": "https://flowops.local/kb/standard-sop",
-                    "snippet": "Hướng dẫn chuẩn kiểm tra hiện trường, chụp ảnh minh chứng và xác nhận trước khi đóng Case.",
+                    "snippet": "Hướng dẫn chuẩn kiểm tra hiện trường, chụp ảnh minh chứng và xác nhận trước khi đóng Case. Đây là URL mô phỏng/demo, không phải nguồn thực.",
                 }
             ][: payload.top_k],
         }

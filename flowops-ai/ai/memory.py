@@ -1,4 +1,5 @@
-"""D6 (P1) - Tim Case tuong tu bang tu khoa tieng Viet chuan hoa (KHONG phai vector/semantic search)."""
+"""Keyword-based incident retrieval using normalized Vietnamese text."""
+
 from __future__ import annotations
 
 from typing import Any, Dict, List

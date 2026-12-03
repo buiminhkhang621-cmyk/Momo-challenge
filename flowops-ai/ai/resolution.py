@@ -1,4 +1,5 @@
-"""D5 (ghi chu hien truong) va D6 (tong ket + email nhap). Chi dung du kien DA XAC MINH de ket luan."""
+"""Field evidence analysis and resolution drafting using verified information."""
+
 from __future__ import annotations
 
 import re

@@ -1,4 +1,3 @@
-import os
 import uuid
 from datetime import datetime
 from pathlib import Path
@@ -19,6 +18,9 @@ router = APIRouter(tags=["Evidence"])
 ALLOWED_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp"}
 ALLOWED_MIME_TYPES = {"image/jpeg", "image/png", "image/webp"}
 MAX_FILE_SIZE_BYTES = 5 * 1024 * 1024  # 5 MB
+
+
+_EXCLUSIVE_WRITE_FLAG = "xb"
 
 
 def _dt(value: Any) -> Optional[str]:
@@ -62,6 +64,30 @@ def _validate_image_bytes(content: bytes, ext: str, mime: Optional[str]) -> None
         raise ServiceValidationError(f"Phần mở rộng file không được hỗ trợ: {ext}")
 
 
+def _safe_storage_key(ext: str) -> str:
+    """UUID-based relative storage key under the upload root (no user-supplied name)."""
+    return f"{uuid.uuid4().hex}{ext}"
+
+
+def _resolve_safe_candidate(upload_root: Path, raw_path: Path) -> Path:
+    """Resolve candidate file path strictly within upload_root; reject traversal/symlinks escaping."""
+    if raw_path.is_absolute():
+        raise ServiceValidationError("Đường dẫn file bằng chứng không được là đường dẫn tuyệt đối")
+    if ".." in raw_path.parts:
+        raise ServiceValidationError("Đường dẫn file bằng chứng không được chứa '..'")
+
+    candidate = (upload_root / raw_path).resolve()
+    if not candidate.is_relative_to(upload_root.resolve()):
+        raise ServiceValidationError("Đường dẫn file bằng chứng nằm ngoài thư mục upload")
+
+    # Reject symlinks that escape the upload root.
+    if candidate.is_symlink():
+        real = candidate.resolve()
+        if not real.is_relative_to(upload_root.resolve()):
+            raise ServiceValidationError("File bằng chứng là symlink thoát khỏi thư mục upload")
+    return candidate
+
+
 def _handle_evidence_upload(
     db: Session,
     case_id: str,
@@ -103,11 +129,17 @@ def _handle_evidence_upload(
         upload_dir_path = Path(settings.upload_dir)
         upload_dir_path.mkdir(parents=True, exist_ok=True)
 
-        safe_filename = f"{case_id}_{uuid.uuid4().hex[:12]}{ext}"
+        safe_filename = _safe_storage_key(ext)
         target_path = upload_dir_path / safe_filename
-        target_path.write_bytes(content)
+        with target_path.open(_EXCLUSIVE_WRITE_FLAG) as handle:
+            try:
+                handle.write(content)
+            except Exception:
+                handle.close()
+                target_path.unlink(missing_ok=True)
+                raise
         created_file_path = target_path
-        relative_file_path = f"{settings.upload_dir}/{safe_filename}".replace("\\", "/")
+        relative_file_path = safe_filename
 
     if not relative_file_path and not note:
         raise ServiceValidationError("Phải có ít nhất một trong file_path hoặc note không rỗng")
@@ -213,12 +245,14 @@ def get_evidence_file(evidence_id: str, db: Session = Depends(get_db)):
     upload_root = Path(settings.upload_dir).resolve()
     raw_path = Path(evidence.file_path)
 
-    if raw_path.is_absolute():
-        candidate = raw_path.resolve()
-    elif len(raw_path.parts) == 1:
-        candidate = (upload_root / raw_path.name).resolve()
-    else:
-        candidate = (Path.cwd() / raw_path).resolve()
+    # The stored relative path may include the upload_dir prefix (e.g.
+    # "test_uploads/<uuid>.jpg"). Strip it so we join against upload_root once.
+    try:
+        raw_path = raw_path.relative_to(Path(settings.upload_dir))
+    except ValueError:
+        pass
+
+    candidate = _resolve_safe_candidate(upload_root, raw_path)
 
     if not candidate.is_relative_to(upload_root):
         raise ServiceValidationError("Đường dẫn file bằng chứng không hợp lệ")

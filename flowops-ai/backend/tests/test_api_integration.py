@@ -13,6 +13,7 @@ Không ghi vào backend/data/flowops.db.
 
 import io
 import shutil
+import tempfile
 import unittest
 from datetime import date
 from pathlib import Path
@@ -112,6 +113,29 @@ class TestAPIIntegration(unittest.TestCase):
         self.assertIn("/api/tasks/{task_id}/status", paths)
         self.assertIn("/api/cases/{case_id}/evidence", paths)
         self.assertIn("/api/ai/extract-case", paths)
+
+    def test_analytics_overview(self):
+        res = self.client.get("/api/analytics/overview")
+        self.assertEqual(res.status_code, 200)
+        body = res.json()
+        self.assertTrue(body["success"])
+        self.assertEqual(body["data"]["cases"]["total"], 0)
+        self.assertEqual(body["data"]["tasks"]["total"], 0)
+        self.assertEqual(len(body["data"]["incident_trend"]), 6)
+
+    def test_evidence_absolute_upload_root(self):
+        original = settings.upload_dir
+        with tempfile.TemporaryDirectory() as directory:
+            settings.upload_dir = directory
+            try:
+                self.test_11_evidence_note_and_image()
+                stored = self.db.execute(select(Evidence)).scalars().all()
+                keys = [item.file_path for item in stored if item.file_path]
+                self.assertEqual(len(keys), 1)
+                self.assertEqual(Path(keys[0]).name, keys[0])
+                self.assertTrue((Path(directory) / keys[0]).is_file())
+            finally:
+                settings.upload_dir = original
 
     # 3. Manual Case creation & listing
     def test_03_manual_case_create_and_list(self):

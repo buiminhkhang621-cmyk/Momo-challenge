@@ -20,9 +20,9 @@ COPY sample_data /app/sample_data
 COPY scripts /app/scripts
 
 # Railway volume mounted at /data; local Docker runs may use ephemeral /data.
-RUN mkdir -p /data /tmp/flowops-uploads
+RUN mkdir -p /data/uploads /data/asr-cache
 ENV DATABASE_PATH=/data/flowops.db \
-    UPLOAD_DIR=/tmp/flowops-uploads \
+    UPLOAD_DIR=/data/uploads \
     ASR_CACHE_DIR=/data/asr-cache
 
 EXPOSE 8000

@@ -1,4 +1,4 @@
-# Python
+# Python environments and caches
 .venv/
 venv/
 env/
@@ -8,33 +8,67 @@ __pycache__/
 .mypy_cache/
 .ruff_cache/
 .coverage
+.coverage.*
 htmlcov/
-# Secrets
+*.egg-info/
+
+# Local environment and credentials
 .env
 .env.*
 !.env.example
-# Local databases, user uploads, AI caches
+!.env.*.example
+*.pem
+*.key
+*.p12
+credentials.json
+secrets.json
+
+# Local databases and user uploads
 *.db
 *.db-*
 *.sqlite
+*.sqlite-*
 *.sqlite3
-backend/data/
+*.sqlite3-*
+/backend/data/*
+!/backend/data/.gitkeep
 uploads/
-hf_cache/
-models/
-checkpoints/
+test_uploads/
+
+# Root-level model artifacts (not backend/models)
+/models/
+/checkpoints/
+/hf_cache/
+/asr-cache/
+.cache/
 *.safetensors
 *.pt
 *.pth
-# Frontend
-frontend/node_modules/
-frontend/dist/
+
+# Frontend and build outputs
+node_modules/
+dist/
+build/
+.vite/
 .vercel/
-# OS and editors
-.DS_Store
-Thumbs.db
-.vscode/
-.idea/
-# Logs
+*.tsbuildinfo
+npm-debug.log*
+
+# Local benchmark corpus pending redistribution review
+/sample_data/real_corpus/*
+!/sample_data/real_corpus/evaluation/
+/sample_data/real_corpus/evaluation/*
+!/sample_data/real_corpus/evaluation/heldout_test/
+/sample_data/real_corpus/evaluation/heldout_test/*
+!/sample_data/real_corpus/evaluation/heldout_test/*_summary.json
+
+# Logs, temporary files, editor metadata
 *.log
 logs/
+*.tmp
+*.bak
+.DS_Store
+Thumbs.db
+Desktop.ini
+.vscode/
+.idea/

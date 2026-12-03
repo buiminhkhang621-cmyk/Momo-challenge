@@ -72,8 +72,8 @@ def main():
     except (HTTPError, URLError, AssertionError) as exc:
         print(f"[FAIL] Vercel -> Railway CORS preflight: {exc}")
 
-    print(f"Result: {passed}/5 smoke checks passed")
-    return 0 if passed == 5 else 1
+    print(f"Result: {passed}/{len(checks)} smoke checks passed")
+    return 0 if passed == len(checks) else 1
 
 
 if __name__ == "__main__":

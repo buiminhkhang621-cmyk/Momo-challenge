@@ -1,8 +1,3 @@
-"""D2 (hieu phan anh -> Case JSON) va D3 (tach cong viec -> Task JSON).
-
-Moi ham: thu Gemini neu duoc truyen `llm`; loi/het quota -> roi ve heuristic offline.
-Sau cung luon chay hau kiem chong hallucination (assignee/ma lo/so luong phai co trong van ban goc).
-"""
 from __future__ import annotations
 
 import re
@@ -57,7 +52,6 @@ def _words(clause: str) -> List[str]:
 
 
 def _cap_name_tokens(words: List[str]) -> int:
-    """So token ten rieng (viet hoa) lien tiep o dau danh sach (toi da 2)."""
     n = 0
     for w in words[:2]:
         if w[:1].isupper() and not w.isupper() and w.lower() not in STOP_CAPS and w.isalpha():
@@ -77,7 +71,6 @@ def _starts_with_verb(words: List[str]) -> bool:
 
 
 def initial_name(clause: str) -> Optional[str]:
-    """Ten nguoi o dau cau, ngay truoc dong tu ('Lan kiem tra may A' -> 'Lan')."""
     w = _words(nfkc(clause))
     if w and w[0].lower() in TITLES and len(w) > 1:
         w = w[1:]
@@ -125,7 +118,6 @@ def _clean_title(clause: str, assignee: Optional[str]) -> str:
 
 # ---------------------------------------------------------------- validate
 def validate_case(case: Dict[str, Any], source_text: str = "", reference_date=None) -> Dict[str, Any]:
-    """Chuan hoa enum + hau kiem chong hallucination. Tra ve ban sao da lam sach."""
     ref = _ref(reference_date)
     c = dict(case)
     warnings = list(c.get("warnings") or [])

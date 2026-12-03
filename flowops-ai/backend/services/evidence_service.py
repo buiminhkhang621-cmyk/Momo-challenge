@@ -1,10 +1,13 @@
-"""
-Evidence service for FlowOps AI.
+"""Evidence service for FlowOps AI.
 
-Lưu trữ và truy xuất metadata Evidence (ảnh hoặc ghi chú hiện trường) gắn vào Case/Task.
-Chỉ nhận SQLAlchemy Session từ caller, chỉ flush(), không commit().
-Ghi Event EVIDENCE_ADDED cùng transaction với tạo Evidence.
+Store and retrieve Evidence metadata (images or field notes) attached to Case/Task.
+
+Ownership: Backend Team (Evidence storage, retrieval, event logging).
+Transaction invariant: receives SQLAlchemy Session from caller; only db.add() and
+db.flush(), no self commit(); writes Event EVIDENCE_ADDED in the same transaction
+as Evidence creation; caller owns commit/rollback.
 """
+
 
 from typing import Optional
 from sqlalchemy.orm import Session

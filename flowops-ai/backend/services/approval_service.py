@@ -1,9 +1,13 @@
-"""
-Approval service for FlowOps AI.
+"""Approval service for FlowOps AI.
 
-Áp dụng dữ liệu đã được người dùng duyệt để tạo Case/Task/Source/Event.
-AI proposal chưa được duyệt không ghi DB.
+Apply user-reviewed data to create Case/Task/Source/Event. AI proposals that
+have not been reviewed are not written to the database.
+
+Ownership: Backend Team (Case/Task/Source creation, event logging, validation guards).
+Transaction invariant: caller owns commit/rollback; service only db.add() and
+db.flush(); no unapproved AI writes; workflow service owns state transitions.
 """
+
 
 from datetime import date
 from sqlalchemy.orm import Session

@@ -31,6 +31,7 @@ backend/uploads/
 *.tmp
 
 # AI models & caches
+# Root-level models/ excluded; backend/models/ is tracked for development
 models/
 checkpoints/
 hf_cache/

@@ -1,10 +1,12 @@
-"""
-Operational memory service for FlowOps AI (P1).
+"""Operational memory service for FlowOps AI (P1).
 
-Tìm các Case đã RESOLVED/CLOSED có Resolution tương tự với một truy vấn
-từ khóa (keyword search, không vector DB). Trả ID + summary để BE2-B hiển
-thị kèm nguồn Case tham khảo. Không tự bịa Case tương tự.
+Keyword-based similar case search, offline only. Finds RESOLVED/CLOSED Cases with
+a Resolution similar to a keyword query; returns ID and summary with reference
+Case source. Never fabricates similar cases.
+
+Ownership: Backend Team (keyword-based similar case search, offline only).
 """
+
 
 import re
 import unicodedata

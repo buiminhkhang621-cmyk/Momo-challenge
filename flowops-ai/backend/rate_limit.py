@@ -36,7 +36,7 @@ class DemoRateLimitMiddleware(BaseHTTPMiddleware):
         categories = ["general"]
         if path == "/api/meetings/live/transcribe":
             categories.append("live")
-        elif path in {"/api/meetings/analyze", "/api/ai/chat", "/api/ai/extract-case", "/api/ai/extract-tasks"}:
+        elif path in {"/api/meetings/analyze", "/api/ai/chat", "/api/ai/extract-case", "/api/ai/extract-tasks", "/api/ai/draft-reply", "/api/ai/similar-cases", "/api/ai/match-task", "/api/ai/analyze-field"}:
             categories.append("ai")
 
         now = time.monotonic()

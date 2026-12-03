@@ -10,6 +10,7 @@ from backend.db.database import engine
 from backend.rate_limit import DemoRateLimitMiddleware
 
 from backend.api.ai import router as ai_router
+from backend.api.analytics import router as analytics_router
 from backend.api.cases import router as cases_router
 from backend.api.evidence import router as evidence_router
 from backend.api.tasks import router as tasks_router
@@ -41,6 +42,7 @@ app.add_middleware(
     allow_credentials=False,
     allow_methods=["*"],
     allow_headers=["*"],
+    expose_headers=["Retry-After"],
 )
 
 
@@ -142,6 +144,7 @@ async def generic_exception_handler(request: Request, exc: Exception):
     )
 
 
+app.include_router(analytics_router)
 app.include_router(cases_router)
 app.include_router(tasks_router)
 app.include_router(evidence_router)

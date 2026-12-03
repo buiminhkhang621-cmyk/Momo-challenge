@@ -1,4 +1,4 @@
-"""D4 - Doi chieu cap nhat voi task hien co, chong trung, phat hien mau thuan."""
+"""Match operational updates against existing tasks and identify conflicts or duplicates."""
 from __future__ import annotations
 
 import re
