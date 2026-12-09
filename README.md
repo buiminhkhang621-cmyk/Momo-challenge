@@ -1,9 +1,12 @@
-# FlowOps ![alt text](frontend/public/flowops-logo.png)
+# <img src="frontend/public/flowops-logo.png" alt="FlowOps logo" width="36" /> FlowOps
 
 AI-powered operational intelligence and workflow management. Turn meetings, incidents, and field reports into structured, traceable work with human review.
 
 [Live demo](https://momo-challenge.vercel.app/)
-![alt text](web.png) 
+
+<br />
+
+![FlowOps workspace](web.png)
 
 Built with Python, FastAPI, React, SQLite, Gemini, and Whisper. Core development is complete; maintenance focuses on fixes and security updates.
 
