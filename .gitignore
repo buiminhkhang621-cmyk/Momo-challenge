@@ -1,62 +1,83 @@
-# Python environments
+# Python environments and caches
 .venv/
 venv/
 env/
-
-# Python cache
 __pycache__/
 *.py[cod]
 .pytest_cache/
 .mypy_cache/
 .ruff_cache/
 .coverage
+.coverage.*
 htmlcov/
+*.egg-info/
 
-# Environment variables / secrets
+# Local environment and credentials
 .env
 .env.*
 !.env.example
+!.env.*.example
+*.pem
+*.key
+*.p12
+credentials.json
+secrets.json
 
-# Database
+# Local databases and user uploads
 *.db
+*.db-*
 *.sqlite
+*.sqlite-*
 *.sqlite3
-*.db-journal
-*.db-wal
-*.db-shm
-
-# Uploaded files
+*.sqlite3-*
+/backend/data/*
+!/backend/data/.gitkeep
 uploads/
-backend/uploads/
-*.tmp
+test_uploads/
 
-# AI models & caches
-# Root-level models/ excluded; backend/models/ is tracked for development
-models/
-checkpoints/
-hf_cache/
-huggingface_cache/
+# Root-level model artifacts (not backend/models)
+/models/
+/checkpoints/
+/hf_cache/
+/asr-cache/
+.cache/
 *.safetensors
-*.ckpt
 *.pt
 *.pth
+*.ckpt
 
-# Frontend (React + Vite)
+# Frontend and build outputs
 node_modules/
-frontend/dist/
 dist/
+build/
 .vite/
+.vercel/
+*.tsbuildinfo
+npm-debug.log*
 
-# IDE & OS
-.vscode/
-.idea/
-.DS_Store
-Thumbs.db
+# Local benchmark corpus pending redistribution review
+/sample_data/real_corpus/*
+!/sample_data/real_corpus/evaluation/
+/sample_data/real_corpus/evaluation/*
+!/sample_data/real_corpus/evaluation/heldout_test/
+/sample_data/real_corpus/evaluation/heldout_test/*
+!/sample_data/real_corpus/evaluation/heldout_test/*_summary.json
 
-# Logs
+# Logs, temporary files, editor metadata
 *.log
 logs/
-
-# Temporary files
+*.tmp
+*.bak
+.DS_Store
+Thumbs.db
+Desktop.ini
+.vscode/
+.idea/
 tmp/
 temp/
+
+# Locally preserved release-review material; never publish.
+/.release-private/
+/flowops-ai/
+/sample_data/audio/
+/sample_data/retrieval_benchmark/
