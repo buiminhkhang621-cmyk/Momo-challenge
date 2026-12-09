@@ -2,10 +2,6 @@
 
 FastAPI generates the complete endpoint and schema reference at `/docs` and `/openapi.json`. Treat those generated schemas as authoritative for request fields. Local base URL: `http://127.0.0.1:8000`.
 
-## Conventions
-
-JSON fields use `snake_case`. Dates use `YYYY-MM-DD`, timestamps ISO 8601. Evidence and meeting uploads use multipart form data. Successful responses normally contain `success`, `data`, and `warnings`. Domain errors contain `success: false` and `error: {code, message, details}`; HTTP/framework errors can use `detail`.
-
 ## Workflow
 
 | Purpose | Endpoint |
@@ -27,8 +23,6 @@ JSON fields use `snake_case`. Dates use `YYYY-MM-DD`, timestamps ISO 8601. Evide
 | Aggregate metrics | `GET /api/analytics/overview` |
 
 Cases follow `OPEN -> IN_PROGRESS -> PENDING_VERIFICATION -> RESOLVED -> CLOSED`. Tasks follow `TODO -> IN_PROGRESS -> DONE`. Priorities are `LOW`, `MEDIUM`, `HIGH`, or `CRITICAL`. Source types include `COMPLAINT`, `CHAT`, `MEETING`, `FIELD_NOTE`, and `OTHER`.
-
-The proposal engine does not persist its output. Reviewers send edited proposals to approval endpoints. Unsupported dates/owners must remain empty or be flagged for clarification. Source IDs and evidence links preserve the basis for decisions.
 
 ## Public demo
 

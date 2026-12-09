@@ -1,8 +1,9 @@
-# FlowOps
+# FlowOps ![alt text](frontend/public/flowops-logo.png)
 
 AI-powered operational intelligence and workflow management. Turn meetings, incidents, and field reports into structured, traceable work with human review.
 
-[Live demo](https://momo-challenge.vercel.app/) · [Documentation](docs/deployment.md) · [Evaluation](docs/evaluation.md)
+[Live demo](https://momo-challenge.vercel.app/)
+![alt text](web.png) 
 
 Built with Python, FastAPI, React, SQLite, Gemini, and Whisper. Core development is complete; maintenance focuses on fixes and security updates.
 
@@ -22,7 +23,7 @@ The public demo configuration is read-only, uses offline AI, and disables audio.
 
 ## System architecture
 
-![alt text](image.png)
+![alt text](architecture.png)
 
 ## Quick start
 
