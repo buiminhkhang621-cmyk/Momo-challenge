@@ -24,10 +24,6 @@ FlowOps extracts case and task proposals, retrieves related incidents, and track
 
 The public demo configuration is read-only, uses offline AI, and disables audio. Use fictional data only. Run locally with `DEMO_MODE=false` for approval, persistence, and audio workflows. Existing hosted deployments need the new configuration deployed before these safeguards take effect.
 
-## System architecture
-
-![alt text](architecture.png)
-
 ## Quick start
 
 Run commands from the repository root. Python 3.11 and Node.js 22 are the CI targets.
